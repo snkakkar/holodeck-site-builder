@@ -1093,7 +1093,14 @@
     // preventScroll: focusing the input (which sits at the bottom of the
     // scrollable wrapper) would otherwise scroll the panel to the bottom,
     // fighting the scrollTop=0 that anchors each new response at the top.
-    setTimeout(function() { field.focus({ preventScroll: true }); }, 100);
+    // Skip the auto-focus until the user has interacted with the page: the
+    // browser blocks it anyway inside a cross-origin-isolated/embedded frame
+    // and logs a permissions-policy violation.
+    setTimeout(function() {
+      var ua = navigator.userActivation;
+      if (ua && !ua.hasBeenActive) return;
+      field.focus({ preventScroll: true });
+    }, 100);
   }
 
   // ── Gift Intent Detection ──
