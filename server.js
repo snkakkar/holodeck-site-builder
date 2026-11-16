@@ -1792,6 +1792,10 @@ if (NEON_AUTH_BASE) {
   );
 }
 
+// No favicon is shipped; answer browsers' automatic /favicon.ico request
+// with an empty 204 instead of a console-noisy 404.
+app.get("/favicon.ico", function (_req, res) { res.status(204).end(); });
+
 // Static assets. Filenames are NOT content-hashed, so we can't use
 // immutable/1-year caching — a deploy would keep serving stale JS/CSS.
 // A short max-age still spares the browser from re-downloading all ~24

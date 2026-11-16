@@ -1353,8 +1353,12 @@
   // failure leaves the token in place (renderer shows a placeholder).
   function signAssets(state) {
     if (!state) return Promise.resolve(state);
+    // A slot may hold a raw signed URL instead of a token (persisted before
+    // tokenizing covered that slot, or minted against the old bucket). Its
+    // signature is expired, so treat it as its token and re-sign it too.
+    const asToken = function (v) { return isGcsToken(v) ? v : gcsTokenFromUrl(v); };
     const tokens = [];
-    mapAssetValues(state, function (v) { if (isGcsToken(v)) tokens.push(v); return undefined; });
+    mapAssetValues(state, function (v) { const t = asToken(v); if (t) tokens.push(t); return undefined; });
     if (!tokens.length) return Promise.resolve(state);
     const paths = tokens.map(tokenPath);
     // The sign endpoint is gated on the same JWT as the Data API; attach it.
@@ -1372,10 +1376,11 @@
       .then(function (data) {
         const urls = (data && data.urls) || {};
         mapAssetValues(state, function (v) {
-          if (!isGcsToken(v)) return undefined;
-          const signed = urls[tokenPath(v)];
+          const t = asToken(v);
+          if (!t) return undefined;
+          const signed = urls[tokenPath(t)];
           if (!signed) return undefined; // unsignable → leave token
-          rememberSigned(signed, v);
+          rememberSigned(signed, t);
           return signed;
         });
         return state;
