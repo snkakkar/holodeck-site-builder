@@ -10821,7 +10821,8 @@
   // authoritatively server-side via RLS on the verified JWT email claim.
   function renderLoginPage(wrap) {
     // step: "email" → enter address, "code" → enter the emailed OTP.
-    const ui = { step: "email", email: "", otp: "", busy: false, error: "", notice: "" };
+    const ui = { step: "email", email: "", otp: "", busy: false, error: "",
+      notice: (AUTH.consumeLoginNotice && AUTH.consumeLoginNotice()) || "" };
 
     function field(labelText, type, getKey) {
       const input = el("input", { class: "bx-input", type: type, value: ui[getKey] || "" });
@@ -10841,7 +10842,7 @@
       card.appendChild(el("p", { class: "bx-main-sub", text:
         ui.step === "code"
           ? ("We sent a 6-digit code to " + ui.email + ". Enter it to sign in.")
-          : "Enter your Salesforce email and we'll send you a sign-in code." }));
+          : "Sign in with Google, or use your Salesforce email." }));
 
       if (ui.error)  card.appendChild(el("div", { class: "bx-alert is-error", text: ui.error }));
       if (ui.notice) card.appendChild(el("div", { class: "bx-alert is-warn", text: ui.notice }));
@@ -10862,12 +10863,15 @@
         return;
       }
 
+      card.appendChild(actionBtn(ui.busy === "google" ? "Redirecting…" : "Continue with Google", "bx-btn-secondary is-block", doGoogle));
+      card.appendChild(el("div", { class: "bx-or-divider", text: "or" }));
+
       const emailF = field("Salesforce email", "email", "email");
       emailF.input.setAttribute("autocomplete", "username");
       emailF.input.setAttribute("placeholder", "you@salesforce.com");
       card.appendChild(emailF.wrap);
 
-      card.appendChild(actionBtn(ui.busy ? "Sending…" : "Email me a code", "bx-btn-primary is-block", doRequestCode));
+      card.appendChild(actionBtn(ui.busy === true ? "Sending…" : "Email me a code", "bx-btn-primary is-block", doRequestCode));
 
       wrap.appendChild(card);
     }
@@ -10879,6 +10883,15 @@
         return false;
       }
       return true;
+    }
+
+    // Full-page redirect to Google; on success the page navigates away, so
+    // busy is only reset if the start call itself fails.
+    function doGoogle() {
+      if (ui.busy) return;
+      ui.busy = "google"; ui.error = ""; ui.notice = ""; paint();
+      AUTH.signInWithGoogle()
+        .catch(function (err) { ui.busy = false; ui.error = (err && err.message) || "Could not start Google sign-in."; paint(); });
     }
 
     function doRequestCode() {
@@ -10903,6 +10916,12 @@
         .then(function () { onAuthenticated(); })
         .catch(function (err) { ui.busy = false; ui.error = (err && err.message) || "That code didn't work."; paint(); });
     }
+
+    // Back from Google's account picker can restore this page from the
+    // back/forward cache with busy still set; unstick it.
+    window.addEventListener("pageshow", function (e) {
+      if (e.persisted && ui.busy) { ui.busy = false; paint(); }
+    });
 
     paint();
   }

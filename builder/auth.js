@@ -1,6 +1,11 @@
 // ════════════════════════════════════════════════════════════════
 //  AUTH  (window.HOLO_AUTH)
-//  Neon Auth (Better Auth) email + OTP (passwordless) sign-in.
+//  Neon Auth (Better Auth) Google sign-in + email OTP (passwordless).
+//
+//  Google: signInWithGoogle() redirects to Neon's shared Google provider;
+//  on return, init() exchanges neon_auth_session_verifier for a session
+//  cookie on our origin (completeOAuthReturn). Email OTP remains as the
+//  fallback. Both paths end in the same refreshSession() guard.
 //
 //  Flow: enter @salesforce.com email → a 6-digit code is emailed →
 //  enter the code → in. Same path for new and returning users:
@@ -170,8 +175,8 @@
         if (!user || !user.id) { clearLocal(); return null; }
         // Require a verified @salesforce.com email — server enforces too,
         // but bail early so we never show the app to an unverified user.
-        if (!user.emailVerified) { clearLocal(); return null; }
-        if (!isSalesforceEmail(user.email)) { clearLocal(); return null; }
+        if (!user.emailVerified) { return rejectSession("Your email isn't verified. Try again."); }
+        if (!isSalesforceEmail(user.email)) { return rejectSession("Use your @salesforce.com account."); }
         session.user = { id: user.id, email: user.email, name: user.name || "" };
         writeJSON(KEY_USER, session.user);
         return session.user;
@@ -181,6 +186,62 @@
         // cache path in the store still works; data calls will 401 and
         // fall back to the local cache.
         return session.user;
+      });
+  }
+
+  // A live Neon session that fails our guard (e.g. a personal Google
+  // account) must not linger: sign it out upstream so the cookie doesn't
+  // re-trigger this rejection on every load, and leave a message for the
+  // login page.
+  function rejectSession(message) {
+    loginNotice = message;
+    clearLocal();
+    // Awaited so a quick follow-up sign-in can't race the cookie-clearing response.
+    return authFetch("/sign-out", {}, { method: "POST" })
+      .catch(function () { /* best effort */ })
+      .then(function () { return null; });
+  }
+
+  // One-shot message for the login page (OAuth errors, rejected accounts).
+  let loginNotice = "";
+  function consumeLoginNotice() {
+    const n = loginNotice;
+    loginNotice = "";
+    return n;
+  }
+
+  // ─── OAuth return (Google) ─────────────────────────────────────
+  // The Google callback lands on Neon's host, so the session cookie is
+  // not ours yet. Neon redirects back to callbackURL with a one-time
+  // `neon_auth_session_verifier`; exchanging it via get-session (same-origin
+  // /auth proxy, credentials included, alongside the session_challenge
+  // cookie set when sign-in started) mints the session cookie on OUR origin.
+  // Must run before any other get-session call. Always strips the params so
+  // a reload doesn't replay a spent verifier.
+  function completeOAuthReturn() {
+    const params = new URLSearchParams(global.location.search);
+    const verifier = params.get("neon_auth_session_verifier");
+    const oauthError = params.get("error");
+    if (!verifier && !oauthError) return Promise.resolve();
+
+    ["neon_auth_session_verifier", "error", "error_description"].forEach(function (k) { params.delete(k); });
+    const qs = params.toString();
+    try {
+      global.history.replaceState(null, "", global.location.pathname + (qs ? "?" + qs : "") + global.location.hash);
+    } catch (e) { /* ignore */ }
+
+    if (!verifier) {
+      loginNotice = "Google sign-in didn't complete. Try again, or use an email code.";
+      return Promise.resolve();
+    }
+    return authFetch("/get-session?neon_auth_session_verifier=" + encodeURIComponent(verifier), null, { method: "GET" })
+      .then(function (json) {
+        // Cookie now set; init() hydrates via refreshSession. A 200 with no
+        // user means the verifier was not accepted.
+        if (!json || !json.user) loginNotice = "Google sign-in didn't complete. Try again, or use an email code.";
+      })
+      .catch(function () {
+        loginNotice = "Google sign-in timed out or cookies are blocked. Try again, or use an email code.";
       });
   }
 
@@ -194,7 +255,7 @@
 
   // ─── public: init (called by boot before anything touches data) ─
   function init() {
-    return refreshSession().then(function (user) {
+    return completeOAuthReturn().then(refreshSession).then(function (user) {
       // Warm the token cache so the first data call doesn't pay the
       // round-trip; ignore failures (offline → cache fallback).
       if (user) return getToken().then(function () { return user; });
@@ -218,6 +279,26 @@
     }).then(function () { return { sent: true, email: email }; });
   }
 
+  // ─── public: sign in with Google ───────────────────────────────
+  // Full-page redirect (not a popup, so popup blockers don't apply). Neon
+  // sets a session_challenge cookie on this response, so credentials must
+  // be included (authFetch does). The return trip is handled by
+  // completeOAuthReturn() on the next boot. The @salesforce.com check is
+  // enforced after return (refreshSession) and authoritatively by RLS.
+  function signInWithGoogle() {
+    const back = global.location.origin + "/builder/";
+    return authFetch("/sign-in/social", {
+      provider: "google",
+      callbackURL: back,
+      errorCallbackURL: back,
+    }).then(function (json) {
+      if (!json || !json.url || !/^https:\/\//i.test(json.url)) {
+        throw new Error("Google sign-in is unavailable right now. Use an email code instead.");
+      }
+      global.location.assign(json.url);
+    });
+  }
+
   // ─── public: verify the code and sign in ───────────────────────
   function verifyOtp(email, otp) {
     email = String(email || "").trim().toLowerCase();
@@ -228,7 +309,7 @@
         return refreshSession();
       })
       .then(function (user) {
-        if (!user) throw new Error("Verification did not complete. Try again.");
+        if (!user) throw new Error(consumeLoginNotice() || "Verification did not complete. Try again.");
         return getToken().then(function () { return user; });
       });
   }
@@ -247,6 +328,8 @@
   global.HOLO_AUTH = {
     init: init,
     requestCode: requestCode,
+    signInWithGoogle: signInWithGoogle,
+    consumeLoginNotice: consumeLoginNotice,
     verifyOtp: verifyOtp,
     signOut: signOut,
     getToken: getToken,
