@@ -1,19 +1,15 @@
 // ════════════════════════════════════════════════════════════════
 //  AUTH  (window.HOLO_AUTH)
-//  Neon Auth (Better Auth) Google sign-in + email OTP (passwordless).
+//  Neon Auth (Better Auth) Google sign-in.
 //
-//  Google: signInWithGoogle() redirects to Neon's shared Google provider;
-//  on return, init() exchanges neon_auth_session_verifier for a session
-//  cookie on our origin (completeOAuthReturn). Email OTP remains as the
-//  fallback. Both paths end in the same refreshSession() guard.
+//  signInWithGoogle() redirects to Neon's shared Google provider; on
+//  return, init() exchanges neon_auth_session_verifier for a session
+//  cookie on our origin (completeOAuthReturn), then refreshSession()
+//  applies the verified @salesforce.com guard. Email OTP was removed
+//  because Neon's shared sender wasn't reaching @salesforce.com inboxes.
 //
-//  Flow: enter @salesforce.com email → a 6-digit code is emailed →
-//  enter the code → in. Same path for new and returning users:
-//  OTP sign-in auto-creates the account on first use (the email-OTP
-//  plugin's sign-up is enabled), so there is no separate signup. No
-//  password is ever set or stored. (Magic-link isn't available in
-//  managed Neon Auth; email+password was the prior fallback and was
-//  replaced by passwordless OTP at the user's request.)
+//  Same path for new and returning users: Google sign-in creates the
+//  account on first use. No password is ever set or stored.
 //
 //  Why a hand-written fetch client instead of an SDK?
 //  ─────────────────────────────────────────────────
@@ -23,8 +19,8 @@
 //  CDN ESM import.
 //
 //  Access model (two layers — the server is authoritative):
-//   1. CLIENT GUARD (UX only): reject non-@salesforce.com up front so
-//      the user gets a clear message and no verification email is sent.
+//   1. CLIENT GUARD (UX only): reject a non-@salesforce.com account after
+//      the Google return so the user gets a clear message and is signed out.
 //   2. SERVER (authoritative): every RLS policy on the Data API ANDs an
 //      @salesforce.com predicate against the JWT email claim, and email
 //      verification is REQUIRED, so a forged or unverified account can
@@ -40,7 +36,7 @@
 
   // Auth base. Served same-origin (/auth) and reverse-proxied by server.js:
   //   /auth/token → local token-exchange shim (Neon EdDSA JWT → HS256 for PostgREST)
-  //   /auth/**     → Neon Auth origin, unchanged (login, OTP, session).
+  //   /auth/**     → Neon Auth origin, unchanged (login, session).
   // window.HOLO_ENV (from /env-config.js) supplies the base; the literal is a
   // same-origin fallback for load-order safety. See memory: neon-multiuser-backend.
   const AUTH_BASE = (global.HOLO_ENV && global.HOLO_ENV.AUTH_BASE) || "/auth";
@@ -231,17 +227,17 @@
     } catch (e) { /* ignore */ }
 
     if (!verifier) {
-      loginNotice = "Google sign-in didn't complete. Try again, or use an email code.";
+      loginNotice = "Google sign-in didn't complete. Try again.";
       return Promise.resolve();
     }
     return authFetch("/get-session?neon_auth_session_verifier=" + encodeURIComponent(verifier), null, { method: "GET" })
       .then(function (json) {
         // Cookie now set; init() hydrates via refreshSession. A 200 with no
         // user means the verifier was not accepted.
-        if (!json || !json.user) loginNotice = "Google sign-in didn't complete. Try again, or use an email code.";
+        if (!json || !json.user) loginNotice = "Google sign-in didn't complete. Try again.";
       })
       .catch(function () {
-        loginNotice = "Google sign-in timed out or cookies are blocked. Try again, or use an email code.";
+        loginNotice = "Google sign-in timed out or cookies are blocked. Try again.";
       });
   }
 
@@ -263,22 +259,6 @@
     });
   }
 
-  // ─── public: request a sign-in code (email-only, passwordless) ─
-  // Sends a 6-digit code. Works for both new and returning users —
-  // the email-OTP plugin auto-creates the account on first sign-in.
-  // The @salesforce.com guard here is UX only; the server's RLS gate
-  // on the verified JWT email claim is authoritative.
-  function requestCode(email) {
-    email = String(email || "").trim().toLowerCase();
-    if (!isSalesforceEmail(email)) {
-      return Promise.reject(new Error("Use your @salesforce.com email."));
-    }
-    return authFetch("/email-otp/send-verification-otp", {
-      email: email,
-      type: "sign-in",
-    }).then(function () { return { sent: true, email: email }; });
-  }
-
   // ─── public: sign in with Google ───────────────────────────────
   // Full-page redirect (not a popup, so popup blockers don't apply). Neon
   // sets a session_challenge cookie on this response, so credentials must
@@ -293,25 +273,10 @@
       errorCallbackURL: back,
     }).then(function (json) {
       if (!json || !json.url || !/^https:\/\//i.test(json.url)) {
-        throw new Error("Google sign-in is unavailable right now. Use an email code instead.");
+        throw new Error("Google sign-in is unavailable right now. Try again in a moment.");
       }
       global.location.assign(json.url);
     });
-  }
-
-  // ─── public: verify the code and sign in ───────────────────────
-  function verifyOtp(email, otp) {
-    email = String(email || "").trim().toLowerCase();
-    return authFetch("/sign-in/email-otp", { email: email, otp: String(otp || "").trim() })
-      .then(function () {
-        // Session cookie is now set; hydrate user + confirm verified
-        // @salesforce.com, then warm the Data API token.
-        return refreshSession();
-      })
-      .then(function (user) {
-        if (!user) throw new Error(consumeLoginNotice() || "Verification did not complete. Try again.");
-        return getToken().then(function () { return user; });
-      });
   }
 
   // ─── public: sign out ──────────────────────────────────────────
@@ -327,10 +292,8 @@
 
   global.HOLO_AUTH = {
     init: init,
-    requestCode: requestCode,
     signInWithGoogle: signInWithGoogle,
     consumeLoginNotice: consumeLoginNotice,
-    verifyOtp: verifyOtp,
     signOut: signOut,
     getToken: getToken,
     authHeaders: authHeaders,

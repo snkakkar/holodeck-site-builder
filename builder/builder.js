@@ -10815,106 +10815,38 @@
   }
 
   // ─── Auth: login view ─────────────────────────────────────────
-  // Passwordless: enter @salesforce.com email → emailed 6-digit code →
-  // in. Same path for new and returning users (OTP sign-in auto-creates
-  // the account). @salesforce.com is enforced client-side here (UX) and
-  // authoritatively server-side via RLS on the verified JWT email claim.
+  // Google-only: one button redirects to Neon's Google provider and the
+  // return is completed in HOLO_AUTH.init() on the next boot. Same path
+  // for new and returning users. @salesforce.com is enforced after return
+  // (refreshSession) and authoritatively server-side via RLS on the
+  // verified JWT email claim.
   function renderLoginPage(wrap) {
-    // step: "email" → enter address, "code" → enter the emailed OTP.
-    const ui = { step: "email", email: "", otp: "", busy: false, error: "",
+    const ui = { busy: false, error: "",
       notice: (AUTH.consumeLoginNotice && AUTH.consumeLoginNotice()) || "" };
-
-    function field(labelText, type, getKey) {
-      const input = el("input", { class: "bx-input", type: type, value: ui[getKey] || "" });
-      input.addEventListener("input", function () { ui[getKey] = input.value; });
-      return { wrap: el("label", { class: "bx-field" }, [
-        el("span", { class: "bx-field-label", text: labelText }), input,
-      ]), input: input };
-    }
 
     function paint() {
       wrap.innerHTML = "";
       const card = el("div", { class: "bx-login-card" });
 
       card.appendChild(el("div", { class: "bx-firstrun-mark", text: "🪐" }));
-      card.appendChild(el("h1", { class: "bx-main-title",
-        text: ui.step === "code" ? "Check your email" : "Holodeck Builder" }));
-      card.appendChild(el("p", { class: "bx-main-sub", text:
-        ui.step === "code"
-          ? ("We sent a 6-digit code to " + ui.email + ". Enter it to sign in.")
-          : "Sign in with Google, or use your Salesforce email." }));
+      card.appendChild(el("h1", { class: "bx-main-title", text: "Holodeck Builder" }));
+      card.appendChild(el("p", { class: "bx-main-sub", text: "Sign in with your Salesforce Google account." }));
 
       if (ui.error)  card.appendChild(el("div", { class: "bx-alert is-error", text: ui.error }));
       if (ui.notice) card.appendChild(el("div", { class: "bx-alert is-warn", text: ui.notice }));
 
-      if (ui.step === "code") {
-        const otp = field("Sign-in code", "text", "otp");
-        otp.input.setAttribute("inputmode", "numeric");
-        otp.input.setAttribute("autocomplete", "one-time-code");
-        card.appendChild(otp.wrap);
-        card.appendChild(actionBtn(ui.busy ? "Verifying…" : "Verify & continue", "bx-btn-primary is-block", doVerify));
-        card.appendChild(el("button", { class: "bx-link",
-          on: { click: function () { if (!ui.busy) doResend(); } },
-          text: "Resend code" }));
-        card.appendChild(el("button", { class: "bx-link",
-          on: { click: function () { if (!ui.busy) { ui.step = "email"; ui.otp = ""; ui.error = ""; ui.notice = ""; paint(); } } },
-          text: "← Use a different email" }));
-        wrap.appendChild(card);
-        return;
-      }
-
-      card.appendChild(actionBtn(ui.busy === "google" ? "Redirecting…" : "Continue with Google", "bx-btn-secondary is-block", doGoogle));
-      card.appendChild(el("div", { class: "bx-or-divider", text: "or" }));
-
-      const emailF = field("Salesforce email", "email", "email");
-      emailF.input.setAttribute("autocomplete", "username");
-      emailF.input.setAttribute("placeholder", "you@salesforce.com");
-      card.appendChild(emailF.wrap);
-
-      card.appendChild(actionBtn(ui.busy === true ? "Sending…" : "Email me a code", "bx-btn-primary is-block", doRequestCode));
+      card.appendChild(actionBtn(ui.busy ? "Redirecting…" : "Continue with Google", "bx-btn-primary is-block", doGoogle));
 
       wrap.appendChild(card);
-    }
-
-    function guardEmail() {
-      if (!AUTH.isSalesforceEmail(ui.email)) {
-        ui.error = "Use your @salesforce.com email.";
-        paint();
-        return false;
-      }
-      return true;
     }
 
     // Full-page redirect to Google; on success the page navigates away, so
     // busy is only reset if the start call itself fails.
     function doGoogle() {
       if (ui.busy) return;
-      ui.busy = "google"; ui.error = ""; ui.notice = ""; paint();
+      ui.busy = true; ui.error = ""; ui.notice = ""; paint();
       AUTH.signInWithGoogle()
         .catch(function (err) { ui.busy = false; ui.error = (err && err.message) || "Could not start Google sign-in."; paint(); });
-    }
-
-    function doRequestCode() {
-      if (ui.busy || !guardEmail()) return;
-      ui.busy = true; ui.error = ""; paint();
-      AUTH.requestCode(ui.email)
-        .then(function () { ui.busy = false; ui.step = "code"; ui.notice = ""; paint(); })
-        .catch(function (err) { ui.busy = false; ui.error = (err && err.message) || "Could not send a code."; paint(); });
-    }
-
-    function doResend() {
-      ui.busy = true; ui.error = ""; paint();
-      AUTH.requestCode(ui.email)
-        .then(function () { ui.busy = false; ui.notice = "A new code is on its way."; ui.error = ""; paint(); })
-        .catch(function (err) { ui.busy = false; ui.error = (err && err.message) || "Could not resend the code."; paint(); });
-    }
-
-    function doVerify() {
-      if (ui.busy) return;
-      ui.busy = true; ui.error = ""; paint();
-      AUTH.verifyOtp(ui.email, ui.otp)
-        .then(function () { onAuthenticated(); })
-        .catch(function (err) { ui.busy = false; ui.error = (err && err.message) || "That code didn't work."; paint(); });
     }
 
     // Back from Google's account picker can restore this page from the

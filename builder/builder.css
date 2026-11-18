@@ -2881,11 +2881,6 @@ button { font-family: inherit; }
 }
 .bx-login-card .bx-field { text-align: left; }
 .bx-login-card .bx-link { align-self: center; text-align: center; }
-.bx-or-divider {
-  display: flex; align-items: center; gap: 12px;
-  color: var(--bx-ink-3); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
-}
-.bx-or-divider::before, .bx-or-divider::after { content: ""; flex: 1; height: 1px; background: var(--bx-line); }
 .bx-firstrun-hero .bx-firstrun-title {
   font-family: var(--bx-font-serif);
   font-size: calc(34px * var(--bx-scale, 1)); font-weight: 800; color: #ffffff;
