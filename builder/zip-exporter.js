@@ -468,6 +468,24 @@
     return dest.indexOf("images/styled/") === 0 || dest === "images/birthdaypromo.png";
   }
 
+  // Double-click support: Chrome blocks fetch('js/products.json') on file://,
+  // so also ship the catalog as a plain script (js/products.js) that sets the
+  // window.__HOLO_PREVIEW_PRODUCTS global every product loader already prefers,
+  // and load it before the other scripts. Served over http nothing changes.
+  function withOfflineCatalog(files, appRoot, productsJson) {
+    const marker = "var DOWNSTREAM_SCRIPTS = [";
+    const idx = files.filter(function (f) { return f.path === appRoot + "index.html"; })[0];
+    if (!idx || typeof idx.content !== "string" || idx.content.indexOf(marker) === -1) return files;
+    idx.content = idx.content.replace(marker, marker + "\n        'js/products.js',");
+    files.push({
+      path: appRoot + "js/products.js",
+      content: "/* Catalog as a script so the storefront also works opened straight from disk\n" +
+               "   (file:// blocks fetch of products.json). Same data as products.json. */\n" +
+               "window.__HOLO_PREVIEW_PRODUCTS = window.__HOLO_PREVIEW_PRODUCTS || " + String(productsJson).trim() + ";\n",
+    });
+    return files;
+  }
+
   function buildRetailCabAppPayload(state, appId, root, templateFiles) {
     const slice = (state.apps && state.apps.retailCab) || {};
     const config = slice.config;
@@ -475,9 +493,11 @@
     if (!config) {
       // No generation has run — ship the stock template verbatim; its
       // baked-in defaults already render a complete generic storefront.
-      return Promise.resolve(templateFiles.map(function (tf) {
+      const stockFiles = templateFiles.map(function (tf) {
         return { path: appRoot + tf.dest, content: tf.content };
-      }));
+      });
+      const stockProducts = templateFiles.filter(function (tf) { return tf.dest === "js/products.json"; })[0];
+      return Promise.resolve(stockProducts ? withOfflineCatalog(stockFiles, appRoot, stockProducts.content) : stockFiles);
     }
     const GEN = (typeof window !== "undefined") ? window.HOLO_RETAILCABGEN : null;
     const brandConfig = config.brandConfig || config;
@@ -502,7 +522,7 @@
         else files.push({ path: appRoot + tf.dest, content: tf.content });
       });
       baked.images.forEach(function (img) { files.push({ path: appRoot + img.dest, content: img.content }); });
-      return files;
+      return withOfflineCatalog(files, appRoot, productsJson);
     });
   }
 
@@ -802,6 +822,7 @@
     const customer = project.customerName || "Customer";
     const products = (project.products || []).join(", ") || "—";
     const appIds = enabledAppIds(state);
+    const openFile = appIds.length ? "index.html" : "demo/index.html";
     const appsSection = appIds.length ? [
       "",
       "## Companion apps",
@@ -814,8 +835,8 @@
       return "- **" + m.name + "** (`apps/" + id + "/index.html`) — " + m.blurb;
     })).concat([
       "",
-      "Each app is a self-contained static folder — open its `index.html` directly,",
-      "no server or build step. Customer data, brand colors, and any AI product",
+      "Each app is a self-contained static folder — double-click its `index.html`",
+      "(see Quick start above) — no build step. Customer data, brand colors, and any AI product",
       "photos are baked into `apps/<app>/app-config.js`.",
       "",
       "> **Note on product photos:** AI-generated product images use time-limited",
@@ -856,22 +877,22 @@
       "CLAUDE_MODIFY.md                   Copy-paste prompts to edit this demo with AI",
       "```",
       "",
-      "## Quick start",
+      "## Quick start — how to run it",
       "",
-      "**Preferred — open in your browser.** Unzip this folder and double-click",
-      "`demo/index.html`. It runs as-is in any modern browser — no server, no build.",
+      "1. Unzip the downloaded file.",
+      "2. Open the unzipped folder and **double-click `" + openFile + "`**. It opens in your browser (Chrome works best).",
       "",
-      "**Secondary — local server (only if a live CX component won't embed):**",
+      "**Page blank, or something won't load? Run it with Terminal instead:**",
       "",
-      "```bash",
-      "node serve.js",
-      "```",
+      "1. Open **Terminal** (press ⌘ + Space, type `Terminal`, press Enter).",
+      "2. **First time only:** type `brew install node` and press Enter. Wait for it to finish.",
+      "3. Open the unzipped folder in **Finder**.",
+      "4. In Terminal type `cd ` (with a space after it), then **drag the folder from Finder into the Terminal window** and press Enter.",
+      "5. Type `node serve.js` and press Enter.",
+      "6. Open `http://localhost:8080` in your browser.",
       "",
-      "Run this from **this unzipped folder itself** (not `demo/`) — embedded",
-      "apps live in a sibling `apps/` folder and are loaded via a relative",
-      "`../apps/...` path, which only resolves if the server root is the whole",
-      "unzipped folder. Then open `http://localhost:8080/` and choose what to",
-      "view. See `HOW_TO_RUN.md` for details.",
+      "Leave Terminal open while you use it. Press Control + C in Terminal to stop.",
+      "See `HOW_TO_RUN.md` for details.",
       "",
       "## Branding modes",
       "",
@@ -1077,16 +1098,25 @@
 
   // ─── HOW_TO_RUN ──────────────────────────────────────────────
   function generateHowToRun(state) {
+    const openFile = enabledAppIds(state).length ? "index.html" : "demo/index.html";
     return [
       "# How to run this Holodeck",
       "",
-      "## Run it — open in your browser (recommended)",
+      "## How to run it",
       "",
-      "1. Unzip this folder.",
-      "2. Double-click `demo/index.html` (or drag it into Chrome).",
+      "1. Unzip the downloaded file.",
+      "2. Open the unzipped folder and **double-click `" + openFile + "`**. It opens in your browser (Chrome works best).",
       "",
-      "That's it — the demo runs as-is in any modern browser. No install,",
-      "no local server, no build step.",
+      "**Page blank, or something won't load? Run it with Terminal instead:**",
+      "",
+      "1. Open **Terminal** (press ⌘ + Space, type `Terminal`, press Enter).",
+      "2. **First time only:** type `brew install node` and press Enter. Wait for it to finish.",
+      "3. Open the unzipped folder in **Finder**.",
+      "4. In Terminal type `cd ` (with a space after it), then **drag the folder from Finder into the Terminal window** and press Enter.",
+      "5. Type `node serve.js` and press Enter.",
+      "6. Open `http://localhost:8080` in your browser.",
+      "",
+      "Leave Terminal open while you use it. Press Control + C in Terminal to stop.",
       "",
       "## What you'll see",
       "",
@@ -1101,28 +1131,14 @@
       "Use the top nav to jump between sections. Inside each deck section,",
       "click anywhere or press `→` / `Space` to advance, `←` to go back.",
       "",
-      "## If a live CX component won't load — run a local server (optional)",
+      "## Why `node serve.js`?",
       "",
-      "Everything works from a plain browser open. The one exception is a slide",
-      "that embeds a **live CX component** or a built app (Clienteling,",
-      "Cimulate, Retail CAB, …) in an iframe: a few browsers are stricter about",
-      "iframes on `file://` pages. If such a slide looks empty — or shows a",
-      "'404 File not found' page inside the iframe — serve the folder over a",
-      "local server instead:",
-      "",
-      "```bash",
-      "node serve.js",
-      "```",
-      "",
-      "Run this from **this unzipped folder itself, not the `demo/` subfolder.**",
-      "Built apps live in a sibling `apps/` folder next to `demo/` and are",
-      "loaded via a relative `../apps/<app>/index.html` path — that only",
-      "resolves if the server's root is the whole unzipped folder. Serving from",
-      "inside `demo/` instead makes the server treat `../apps/...` as outside",
-      "its root and return a 404 for the embedded app.",
-      "",
-      "Then open `http://localhost:8080/` in Chrome and choose what to view",
-      "(the deck, or any embedded app) from there.",
+      "Some slides embed a built app (Clienteling, Retail CAB, …) in an iframe,",
+      "and browsers are stricter about iframes on `file://` pages. Run",
+      "`node serve.js` from **this unzipped folder itself, not the `demo/`",
+      "subfolder** — built apps live in a sibling `apps/` folder and load via",
+      "`../apps/<app>/index.html`, which only resolves if the server root is",
+      "the whole unzipped folder.",
       "",
       "`serve.js` (included in this folder) is a zero-dependency Node static",
       "server written for this export specifically — unlike a plain static",

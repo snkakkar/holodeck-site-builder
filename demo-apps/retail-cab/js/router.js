@@ -20,6 +20,22 @@
   // point instead of assuming it's served at the domain root.
   var BASE_PATH = window.APP_BASE_PATH || '';
 
+  // Opened straight from disk (double-clicking the exported index.html):
+  // browsers refuse history.pushState to a new file path, so route in the URL
+  // hash instead ("index.html#/boots"). Served over http(s) nothing changes.
+  var FILE_MODE = window.location.protocol === 'file:';
+
+  // Current route path + query string, from the hash in FILE_MODE or the real
+  // URL otherwise. Always root-style ("/boots", "?q=hat").
+  function currentLocation() {
+    if (FILE_MODE) {
+      var h = window.location.hash.replace(/^#/, '') || '/';
+      var q = h.indexOf('?');
+      return { path: q === -1 ? h : h.slice(0, q), search: q === -1 ? '' : h.slice(q) };
+    }
+    return { path: stripBase(window.location.pathname), search: window.location.search };
+  }
+
   function stripBase(pathname) {
     if (BASE_PATH && pathname.indexOf(BASE_PATH) === 0) {
       var rest = pathname.slice(BASE_PATH.length);
@@ -60,13 +76,13 @@
     };
   }
 
-  function parsePath(pathname) {
+  function parsePath(pathname, search) {
     if (pathname === '/' || pathname === '/index.html') {
       return { name: 'home' };
     }
     // Search route: /search?q=...
     if (pathname === '/search') {
-      var params = new URLSearchParams(window.location.search);
+      var params = new URLSearchParams(search);
       return { name: 'search', query: params.get('q') || '' };
     }
     // Checkout route
@@ -95,12 +111,13 @@
   }
 
   function render() {
-    var route = parsePath(stripBase(window.location.pathname));
+    var loc = currentLocation();
+    var route = parsePath(loc.path, loc.search);
     var root = document.getElementById('app-root');
     if (!root) return;
 
     // Highlight the active nav link.
-    var activePrefix = '/' + (stripBase(window.location.pathname).split('/').filter(Boolean)[0] || '');
+    var activePrefix = '/' + (loc.path.split('/').filter(Boolean)[0] || '');
     document.querySelectorAll('.nav-link').forEach(function (a) {
       var href = a.getAttribute('href') || '';
       a.classList.toggle('nav-link-active', href === activePrefix);
@@ -140,23 +157,35 @@
     if (!href.startsWith('/')) return;
 
     e.preventDefault();
+    go(href);
+  });
+
+  // Navigate to a root-style href ("/boots", "/search?q=hat").
+  function go(href) {
+    if (FILE_MODE) {
+      // Changing the hash fires 'hashchange', which renders.
+      if (window.location.hash !== '#' + href) window.location.hash = href;
+      else render();
+      return;
+    }
     var target = BASE_PATH + href;
     if (target !== window.location.pathname) {
       window.history.pushState({}, '', target);
       render();
     }
-  });
+  }
 
-  window.addEventListener('popstate', render);
+  window.addEventListener(FILE_MODE ? 'hashchange' : 'popstate', render);
 
   // Expose for programmatic navigation.
   window.Router = {
     navigate: function (href) {
+      if (FILE_MODE) { go(href); return; }
       window.history.pushState({}, '', BASE_PATH + href);
       render();
     },
     render: render,
-    currentRoute: function () { return parsePath(stripBase(window.location.pathname)); }
+    currentRoute: function () { var l = currentLocation(); return parsePath(l.path, l.search); }
   };
 
   // Initial render on load.

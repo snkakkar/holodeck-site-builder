@@ -106,6 +106,36 @@
     });
     return node;
   }
+  // "How to run the downloaded ZIP" — shown everywhere the builder mentions
+  // running an export (mirrored in the ZIP's README / HOW_TO_RUN.md in
+  // zip-exporter.js). Plain-language on purpose: the audience is anyone on the
+  // team, not just developers. Double-click is the main path; the Terminal
+  // server (serve.js) is the fallback if a page opens blank. `openFile` is the
+  // file to double-click: index.html (hub, when companion apps are included)
+  // or demo/index.html (deck only).
+  function runSteps(openFile) {
+    function code(t) { return el("code", { class: "bx-run-code", text: t }); }
+    function step(parts) { return el("li", null, parts); }
+    return el("div", { class: "bx-run-steps" }, [
+      el("div", { class: "bx-run-title", text: "How to run your download" }),
+      el("ol", null, [
+        step(["Unzip the downloaded file."]),
+        step(["Open the unzipped folder and ", el("b", { text: "double-click " + openFile }), ". It opens in your browser (Chrome works best)."]),
+      ]),
+      el("details", { class: "bx-run-more" }, [
+        el("summary", { text: "Page blank, or something won't load? Run it with Terminal instead" }),
+        el("ol", null, [
+          step(["Open ", el("b", { text: "Terminal" }), " (press ⌘ + Space, type Terminal, press Enter)."]),
+          step(["First time only — type ", code("brew install node"), " and press Enter. Wait for it to finish."]),
+          step(["Open the unzipped folder in ", el("b", { text: "Finder" }), "."]),
+          step(["In Terminal type ", code("cd "), " (with a space after it), then ", el("b", { text: "drag the folder from Finder into the Terminal window" }), " and press Enter."]),
+          step(["Type ", code("node serve.js"), " and press Enter."]),
+          step(["Open ", code("http://localhost:8080"), " in your browser."]),
+        ]),
+        el("div", { class: "bx-run-note", text: "Leave Terminal open while you use it. Press Control + C in Terminal to stop." }),
+      ]),
+    ]);
+  }
   // Small reusable progress widget. Returns { node, set, indeterminate }.
   //  • set(frac, label)      → determinate: fill width = frac (0..1)
   //  • indeterminate(label)  → animated sweep (for single long calls)
@@ -1427,14 +1457,7 @@
     }
     const exportAppIds = (window.HOLO_ZIP && window.HOLO_ZIP.enabledAppIds)
       ? window.HOLO_ZIP.enabledAppIds(s) : [];
-    body.appendChild(el("p", { class: "bx-simple-hint bx-mt-12", text:
-      exportAppIds.length
-        ? ("To run: unzip and open index.html. The hub links the deck and your "
-           + exportAppIds.length + " companion app" + (exportAppIds.length === 1 ? "" : "s")
-           + ". If an embedded app (like Retail CAB) doesn't load in the iframe, serve the "
-           + "unzipped folder instead: run `python3 -m http.server 8080` from that folder "
-           + "(not the demo/ subfolder) and open it in your browser.")
-        : "To run: unzip and open index.html — no server needed. The hub links the deck and any companion apps." }));
+    body.appendChild(runSteps(exportAppIds.length ? "index.html" : "demo/index.html"));
   }
 
   // ─── Orchestration ────────────────────────────────────────────
@@ -7729,13 +7752,7 @@
     }
     zipTreeItems.push(el("li", { text: "📁 source/  (builder metadata for re-import)" }));
     zipCard.appendChild(el("ul", { class: "bx-zip-tree" }, zipTreeItems));
-    zipCard.appendChild(el("div", { class: "bx-card-sub bx-mt-12",
-      text: exportAppIds.length
-        ? ("To run: unzip and open index.html — the hub links the deck and your "
-           + exportAppIds.length + " companion app" + (exportAppIds.length === 1 ? "" : "s")
-           + ". No server needed.")
-        : ("To run: unzip and open demo/index.html in your browser — no server needed. "
-           + "(Only if a live CX component won't load, serve the demo/ folder with python3 -m http.server.)") }));
+    zipCard.appendChild(runSteps(exportAppIds.length ? "index.html" : "demo/index.html"));
     zipCard.appendChild(el("div", { class: "bx-row bx-mt-12" }, [
       btn("⬇ Download Complete Demo ZIP", "bx-btn-primary", function () {
         if (incomplete > 0) {
@@ -9707,9 +9724,9 @@
     const wrap = el("div");
     wrap.appendChild(el("p", { style: "margin: 0 0 14px; font-size: 13px; color: var(--bx-ink-2);",
       text: "Use Complete Demo ZIP for a ready-to-run package. Use Config only when updating an existing demo folder." }));
-    wrap.appendChild(el("p", { style: "margin: 0 0 14px; font-size: 13px; color: var(--bx-ink-2);",
-      text: "To run the ZIP: unzip and open demo/index.html in your browser — no server needed. "
-          + "(Only if a live CX component won't load, serve the demo/ folder with python3 -m http.server.)" }));
+    const zipAppIds = (window.HOLO_ZIP && window.HOLO_ZIP.enabledAppIds)
+      ? window.HOLO_ZIP.enabledAppIds(app.state) : [];
+    wrap.appendChild(runSteps(zipAppIds.length ? "index.html" : "demo/index.html"));
     wrap.appendChild(el("div", { class: "bx-modal-actions", style: "margin-top: 0; margin-bottom: 14px;" }, [
       btn("⬇ Download Complete Demo ZIP", "bx-btn-primary", function () {
         exportZipWithProgress(function () { return app.state; }, "Polished demo ZIP downloaded");
