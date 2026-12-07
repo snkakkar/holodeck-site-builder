@@ -165,6 +165,7 @@
     const t = $("#bxToast");
     t.textContent = msg;
     t.hidden = false;
+    t.classList.remove("is-entering"); void t.offsetWidth; t.classList.add("is-entering");
     clearTimeout(toast._timer);
     toast._timer = setTimeout(function () { t.hidden = true; }, 2400);
   }
@@ -643,8 +644,13 @@
   }
 
   // ─── Wizard shell ─────────────────────────────────────────────
+  // Elapsed-time ticker for the Generate panel (updated in place, no re-render).
+  let simpleGenT0 = 0;
+  let simpleTick = null;
+  function stopSimpleTick() { if (simpleTick) { clearInterval(simpleTick); simpleTick = null; } }
   function renderSimpleWizard(container) {
     const sim = simpleState();
+    stopSimpleTick();
     container.innerHTML = "";
 
     const sf = isStorefrontFlow(sim);
@@ -666,11 +672,11 @@
 
     // First-run walkthrough of the Simple flow (anchors live on the menu panel).
     const tourOb = STORE.getOnboarding();
-    if (sim.panel === "menu" && !tourOb.simpleTourSeen && !tourOb.neverShowAgain && !app.tour.active) {
+    if ((sim.panel === "menu" || (sf && sim.panel === "basics")) && !tourOb.simpleTourSeen && !tourOb.neverShowAgain && !app.tour.active) {
       setTimeout(function () { startTour("simple"); }, 0);
     }
 
-    const body = el("div", { class: "bx-simple-body" });
+    const body = el("div", { class: "bx-simple-body hx-flow-body is-" + sim.panel });
     container.appendChild(body);
 
     if (sim.panel === "menu")            renderSimpleMenu(body, sim);
@@ -715,8 +721,12 @@
     const sfFlow = isStorefrontFlow(sim);
     const shown = sfFlow ? STEPS.filter(function (st) { return st.panel !== "menu"; }) : STEPS;
 
-    const bar = el("div", { class: "bx-simple-steps" });
+    const bar = el("div", { class: "bx-simple-steps hx-track" });
     shown.forEach(function (st, idx) {
+      if (idx > 0) {
+        const prevLast = order.indexOf(shown[idx - 1].panels[shown[idx - 1].panels.length - 1]);
+        bar.appendChild(el("span", { class: "hx-track-link" + (activeIdx > prevLast ? " is-done" : ""), "aria-hidden": "true" }));
+      }
       const isActive = st.panels.indexOf(sim.panel) !== -1;
       // A step is "done" once we've moved past its last panel in the flow.
       const lastPanelIdx = order.indexOf(st.panels[st.panels.length - 1]);
@@ -1009,6 +1019,24 @@
     body.appendChild(el("h2", { class: "bx-simple-h2", text: (isStorefrontFlow(sim) ? "1" : "2") + " · Customer basics" }));
     body.appendChild(el("p", { class: "bx-simple-hint", text: "Enter the customer and their website, then Analyze — we'll fill in the logo, brand colors and industry for you." }));
 
+    // Layout: glass form card + live brand preview card (wide screens).
+    const hxGrid = el("div", { class: "hx-basics-grid" });
+    const hxCard = el("div", { class: "hx-glass hx-form-card" });
+    hxGrid.appendChild(hxCard);
+    body.appendChild(hxGrid);
+    body = hxCard;
+    const pvLogo = el("img", { class: "hx-pv-logo-img", alt: "" });
+    const pvLogoBox = el("div", { class: "hx-pv-logo" }, [pvLogo, el("span", { class: "hx-pv-logo-ph", text: "Logo" })]);
+    const pvName = el("div", { class: "hx-pv-name" });
+    const pvInd = el("div", { class: "hx-pv-ind" });
+    const pvSw = el("div", { class: "hx-pv-swatches" });
+    const pvCard = el("aside", { class: "hx-glass hx-preview-card", "aria-label": "Brand preview" }, [
+      el("div", { class: "hx-pv-label", text: "Live brand preview" }),
+      pvLogoBox, pvName, pvInd, pvSw,
+      el("div", { class: "hx-pv-btnrow" }, [el("span", { class: "hx-pv-cta", text: "Shop now" })]),
+    ]);
+    hxGrid.appendChild(pvCard);
+
     const b = app.state.brand = app.state.brand || {
       mode: "salesforce", logoPath: "", customerLogoPath: "",
       primaryColor: "#b22234", secondaryColor: "#1a5fa0", accentColor: "#f5c06a",
@@ -1026,7 +1054,7 @@
       }
       commit();
     });
-    nameIn.addEventListener("input", function () { sim._edited.customerName = true; });
+    nameIn.addEventListener("input", function () { sim._edited.customerName = true; updatePreview(); });
     body.appendChild(el("label", { class: "bx-simple-field" }, [
       el("span", { class: "bx-simple-label", text: "Project name" }), projIn,
     ]));
@@ -1036,9 +1064,22 @@
     siteIn.addEventListener("input", function () { p.website = siteIn.value; commit(); });
 
     const logoImg = el("img", { class: "bx-simple-logo-preview", alt: "Logo preview" });
+    function updatePreview() {
+      pvName.textContent = (p.customerName || "").trim() || "Customer name";
+      pvName.classList.toggle("is-empty", !(p.customerName || "").trim());
+      pvInd.textContent = (p.industry || "").trim() || "Industry";
+      pvLogoBox.classList.toggle("has-logo", !!b.logoPath);
+      if (b.logoPath) pvLogo.src = b.logoPath; else pvLogo.removeAttribute("src");
+      pvSw.innerHTML = "";
+      ["primaryColor", "secondaryColor", "accentColor"].forEach(function (k) {
+        const sw = el("span", { class: "hx-pv-sw" }, [el("i", { style: "background:" + (b[k] || "transparent") }), el("span", { text: String(b[k] || "") })]);
+        pvSw.appendChild(sw);
+      });
+    }
     function showLogo() {
       if (b.logoPath) { logoImg.src = b.logoPath; logoImg.style.display = ""; }
       else { logoImg.removeAttribute("src"); logoImg.style.display = "none"; }
+      updatePreview();
     }
     showLogo();
 
@@ -1055,11 +1096,11 @@
     // Industry + colors are rebuilt in place after an analyze (no panel
     // re-render, so focus and scroll are kept).
     const indIn = el("input", { class: "bx-input", type: "text", placeholder: "Industry (e.g. Retail, Financial Services)", value: p.industry || "" });
-    indIn.addEventListener("input", function () { p.industry = indIn.value; sim._edited.industry = true; commit(); });
+    indIn.addEventListener("input", function () { p.industry = indIn.value; sim._edited.industry = true; commit(); updatePreview(); });
 
     function colorField(label, key) {
       return field({ label: label, type: "color", value: b[key],
-        onInput: function (v) { b[key] = v; sim._edited.colors = true; commit(); } });
+        onInput: function (v) { b[key] = v; sim._edited.colors = true; commit(); updatePreview(); } });
     }
     const colorFields = {
       primaryColor: colorField("Primary", "primaryColor"),
@@ -1083,6 +1124,7 @@
       const site = (siteIn.value || "").trim();
       if (!site) { setStatus("Enter a website first.", true); return; }
       busy = true;
+      pvCard.classList.add("is-loading");
       analyzeBtn.disabled = true; analyzeBtn.textContent = "Analyzing…";
       nextBtn.disabled = true;
       setStatus("Analyzing " + site + "…");
@@ -1096,6 +1138,7 @@
         .catch(function () { setStatus("Analysis failed — try again, or fill in the brand details below.", true); })
         .then(function () {
           busy = false;
+          pvCard.classList.remove("is-loading");
           analyzeBtn.disabled = false; analyzeBtn.textContent = sim._analyzedSite ? "Re-analyze" : "Analyze";
           nextBtn.disabled = false;
         });
@@ -1204,14 +1247,17 @@
     });
     uploadLabel.appendChild(uploadInput);
 
-    body.appendChild(el("div", { class: "bx-simple-field" }, [
+    const storyDetails = el("details", { class: "bx-simple-brand-details hx-story-details" }, [
+      el("summary", { text: "Story context (optional) — ground the AI in your narrative" }),
       el("div", { class: "bx-simple-story-head" }, [
-        el("span", { class: "bx-simple-label", text: "Story context (optional)" }),
+        el("span", { class: "bx-simple-qhint", text: "Paste a blurb or upload a document." }),
         uploadLabel,
       ]),
       storyIn,
       counter,
-    ]));
+    ]);
+    if ((storyIn.value || "").trim()) storyDetails.open = true;
+    body.appendChild(storyDetails);
 
     // Details panel is skipped when this selection has no questions to ask.
     const hasQs = simpleHasQuestions(sim);
@@ -1271,6 +1317,9 @@
   function renderSimpleQuestions(body, sim) {
     body.appendChild(el("h2", { class: "bx-simple-h2", text: (isStorefrontFlow(sim) ? "2" : "3") + " · Optional details" }));
     body.appendChild(el("p", { class: "bx-simple-hint", text: "All optional — skip anything and the AI fills it in. These steer the generated content." }));
+    const hxQCard = el("div", { class: "hx-glass hx-form-card hx-q-card" });
+    body.appendChild(hxQCard);
+    body = hxQCard;
 
     // General group: questions shared across multiple experiences (search
     // terms, chat chips, person name, gender lean) — asked once, answered
@@ -1302,7 +1351,7 @@
     body.appendChild(simpleNav([
       btn("← Back", "bx-btn-secondary", function () { simpleGoTo("basics"); }),
       btn("💾 Save", "bx-btn-secondary", saveNow),
-      btn("✨ Generate demo", "bx-btn-primary", beginSimpleGeneration),
+      btn(isStorefrontFlow(sim) ? "✨ Build storefront" : "✨ Generate demo", "bx-btn-primary", beginSimpleGeneration),
     ]));
   }
 
@@ -1345,7 +1394,11 @@
 
   // Panel 4 — generation progress.
   function renderSimpleGenerate(body, sim) {
-    body.appendChild(el("h2", { class: "bx-simple-h2", text: "Building your demo…" }));
+    const panel = el("div", { class: "hx-glass hx-gen-panel" });
+    body.appendChild(panel);
+    body = panel;
+    body.appendChild(el("div", { class: "hx-gen-orb", "aria-hidden": "true" }));
+    body.appendChild(el("h2", { class: "bx-simple-h2", text: sim._error ? "Build hit a problem" : "Building your demo…" }));
     const pb = progressBar(sim._status || "Starting…");
     pb.set(sim._progress || 0, sim._status || "Starting…");
     pb.node.id = "bxSimpleProgress";
@@ -1356,6 +1409,16 @@
     paintSimpleStages(stageList, sim._progress || 0, false);
     body.appendChild(stageList);
     if (!sim._error) {
+      const timerEl = el("div", { class: "hx-gen-timer", role: "timer" });
+      body.appendChild(timerEl);
+      if (!simpleGenT0) simpleGenT0 = Date.now();
+      const paintTimer = function () {
+        if (!timerEl.isConnected) { stopSimpleTick(); return; }
+        const sec = Math.max(0, Math.floor((Date.now() - simpleGenT0) / 1000));
+        timerEl.textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") + " elapsed \u00b7 up to ~10 min";
+      };
+      paintTimer();
+      simpleTick = setInterval(paintTimer, 1000);
       body.appendChild(simpleNav([btn("Cancel", "bx-btn-secondary", cancelSimpleGeneration)]));
     }
     body.appendChild(el("p", { class: "bx-simple-hint", text:
@@ -1375,9 +1438,12 @@
   function renderSimpleDone(body, sim) {
     const s = app.state;
     const slideCount = (s.slides || []).filter(function (sl) { return !sl.sectionId || sl.sectionId === "demo"; }).length;
-    body.appendChild(el("div", { class: "bx-simple-done-emoji", text: "🎉" }));
-    body.appendChild(el("h2", { class: "bx-simple-h2", text: "Your demo is ready" }));
-    body.appendChild(el("p", { class: "bx-simple-hint", text:
+    const sfDone = isStorefrontFlow(sim);
+    body.appendChild(el("div", { class: "hx-done-head" }, [
+      el("div", { class: "hx-done-check", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' }),
+      el("h2", { class: "bx-simple-h2", text: sfDone ? "Your storefront is ready" : "Your demo is ready" }),
+    ]));
+    body.appendChild(el("p", { class: "bx-simple-hint hx-done-sub", text:
       slideCount + " experience slide" + (slideCount === 1 ? "" : "s") + " built for " + ((s.project && s.project.customerName) || "your customer") + "." }));
 
     const zipBtn = btn("⬇ Download runnable demo ZIP", "bx-btn-primary", function () {
@@ -1395,7 +1461,7 @@
       body.appendChild(el("div", { class: "bx-alert is-error", role: "alert", text:
         "The Connected Storefront fell back to template defaults because AI generation didn't complete. Retry to build it with AI." }));
     }
-    body.appendChild(el("div", { class: "bx-simple-done-actions" }, [
+    body.appendChild(el("div", { class: "bx-simple-done-actions hx-actionbar hx-glass" }, [
       zipBtn,
       rebuildBtn,
       btn(isStorefrontFlow(sim) ? "Edit brand" : "Edit selections", "bx-btn-secondary", function () { simpleGoTo(isStorefrontFlow(sim) ? "basics" : "menu"); }),
@@ -1412,7 +1478,7 @@
         saveActive();
         toast(tourBox.checked ? "Walkthrough on — reload the preview to see it" : "Walkthrough off");
       });
-      body.appendChild(el("label", { class: "bx-simple-qhint bx-mt-12", style: "display:flex;gap:8px;align-items:center;justify-content:center" }, [
+      body.appendChild(el("label", { class: "bx-simple-qhint bx-mt-12 hx-switch-row" }, [
         tourBox,
         el("span", { text: "Include a guided walkthrough in the storefront (preview and ZIP)" }),
       ]));
@@ -1476,7 +1542,10 @@
     }
     const exportAppIds = (window.HOLO_ZIP && window.HOLO_ZIP.enabledAppIds)
       ? window.HOLO_ZIP.enabledAppIds(s) : [];
-    body.appendChild(runSteps(exportAppIds.length ? "index.html" : "demo/index.html"));
+    body.appendChild(el("details", { class: "hx-run-disclosure" }, [
+      el("summary", { text: "How to run your download" }),
+      runSteps(exportAppIds.length ? "index.html" : "demo/index.html"),
+    ]));
   }
 
   // ─── Orchestration ────────────────────────────────────────────
@@ -1502,6 +1571,7 @@
   }
   function startSimpleGeneration(forceFresh) {
     const sim = simpleState();
+    simpleGenT0 = Date.now();
     sim._error = "";
     sim._done = false; // a build is now in flight; clear any prior completion
     if (simpleCtl) simpleCtl.abort(); // a newer build supersedes any in-flight one
@@ -9208,9 +9278,46 @@
     body.appendChild(bodyNode);
     const card = document.querySelector(".bx-modal-card");
     card.className = "bx-modal-card" + (modifierClass ? " " + modifierClass : "");
-    $("#bxModal").hidden = false;
+    const m = $("#bxModal");
+    if (m.hidden) _modalReturnFocus = document.activeElement;
+    m.hidden = false;
+    // Replay the entry animation on every open (also when swapping content).
+    m.classList.remove("is-entering"); void m.offsetWidth; m.classList.add("is-entering");
+    const f = modalFocusables();
+    const first = f.filter(function (n) { return !n.classList.contains("bx-icon-btn"); })[0] || f[0];
+    (first || card).focus({ preventScroll: true });
   }
-  function closeModal() { $("#bxModal").hidden = true; }
+  function closeModal() {
+    const m = $("#bxModal");
+    if (m.hidden) return;
+    m.hidden = true;
+    m.classList.remove("is-entering");
+    const back = _modalReturnFocus; _modalReturnFocus = null;
+    if (back && back.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true });
+  }
+  let _modalReturnFocus = null;
+  function modalFocusables() {
+    return [].slice.call($("#bxModal").querySelectorAll(
+      "a[href], button, input, select, textarea, [tabindex]")).filter(function (n) {
+      return !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0;
+    });
+  }
+  // Esc closes the modal and Tab is trapped inside it, unless a layer above
+  // it (tour popover, Share overlay) owns the keyboard.
+  function onModalKey(e) {
+    const m = $("#bxModal");
+    if (m.hidden) return;
+    if (app.tour.active || document.querySelector(".bx-share-overlay") || e.defaultPrevented) return;
+    if (e.key === "Escape") { e.preventDefault(); closeModal(); return; }
+    if (e.key !== "Tab") return;
+    const f = modalFocusables();
+    const card = m.querySelector(".bx-modal-card");
+    if (!f.length) { e.preventDefault(); card.focus(); return; }
+    const a = document.activeElement, i = f.indexOf(a);
+    if (!card.contains(a)) { e.preventDefault(); f[0].focus(); }
+    else if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  }
 
   // ─── Guided hints (theme 10) ──────────────────────────────────
   // Shows a dismissible modal once per id. uxHints state (defaulted in
@@ -9369,21 +9476,21 @@
   const HOME_TOUR = [
     {
       id: "home-new",
-      getAnchor: function () { return document.querySelector("#bxPage .bx-home-actions .bx-btn-primary") || document.querySelector("#bxPage [data-tour='new-project']"); },
-      title: "Start a new demo",
-      body: function () { return el("p", { text: "Every demo begins here. A project holds your script, branding, slides, and exports — create one to get started." }); },
+      getAnchor: function () { return document.querySelector("#bxPage [data-tour='new-project']"); },
+      title: "Start with Connected Storefront",
+      body: function () { return el("p", { text: "This is the flagship path: a branded, AI-built retail storefront with a shopping stylist and a runnable demo. Open it to see the steps, then start building from a customer name and website." }); },
+    },
+    {
+      id: "home-paths",
+      getAnchor: function () { return document.querySelector("#bxPage [data-tour='paths']") || document.querySelector("#bxPage [data-tour='new-project']"); },
+      title: "Other ways to start",
+      body: function () { return el("p", { text: "Prefer a few prebuilt experiences, a full script-driven build, an Aubrey script, or a teammate's published demo? Those cards sit below. Contentful and Palmata are marked Coming soon." }); },
     },
     {
       id: "home-profile",
       getAnchor: function () { return document.querySelector("#bxTopbarActions .bx-avatar"); },
       title: "Your profile & keys",
       body: function () { return el("p", { text: "This is you — the initials open your profile. Set your name and title there (they sync to your account and pre-fill the presenter name on new demos). Your optional Aubrey keys live here too, saved on this device; add them once and the builder can pre-fill scripts and embed live demo screens." }); },
-    },
-    {
-      id: "home-open",
-      getAnchor: function () { return document.querySelector("#bxPage .bx-home-actions .bx-btn-primary") || document.querySelector("#bxPage [data-tour='new-project']"); },
-      title: "Open a project to continue",
-      body: function () { return el("p", { text: "Create or open a project and the tour will pick up inside the builder, where the real work happens." }); },
       lastInSegment: true,
     },
   ];
@@ -9453,6 +9560,35 @@
       lastInSegment: true,
     },
   ];
+  // Connected Storefront walkthrough: starts on Basics (the menu and cards are
+  // hidden in this flow), so every anchor lives on the setup panel.
+  const SIMPLE_TOUR_SF = [
+    {
+      id: "sf-intro",
+      getAnchor: function () { return document.querySelector(".bx-simple-head"); },
+      title: "Build a branded storefront",
+      body: function () { return el("p", { text: "Add a customer and their website and AI builds the catalog, imagery and shopping stylist, then hands you a live preview and a runnable ZIP." }); },
+    },
+    {
+      id: "sf-setup",
+      getAnchor: function () { return document.querySelector(".bx-simple-site-row") || document.querySelector(".bx-simple-body .bx-input"); },
+      title: "Customer and website",
+      body: function () { return el("p", { text: "Enter the customer name and their website. Logo, brand colors and industry are fetched for you, and you can override them." }); },
+    },
+    {
+      id: "sf-analyze",
+      getAnchor: function () { return document.querySelector(".bx-simple-site-row .bx-btn-secondary") || document.querySelector(".bx-simple-site-row"); },
+      title: "Analyze the site",
+      body: function () { return el("p", { text: "Analyze reads the website for brand details. It also runs automatically when you enter a new site; use it to re-run or retry." }); },
+    },
+    {
+      id: "sf-next",
+      getAnchor: function () { return document.querySelector(".bx-simple-nav .bx-btn-primary"); },
+      title: "Next: details and build",
+      body: function () { return el("p", { text: "Continue to tune search terms, chat chips and the persona, then build. Building can take several minutes; when it finishes you get a live preview and a ZIP." }); },
+      lastInSegment: true,
+    },
+  ];
   // Standalone tour for the AI Prompt view (no handoff to another segment).
   const AI_PROMPT_TOUR = [
     {
@@ -9489,7 +9625,7 @@
   function tourSegmentList() {
     return app.tour.segment === "home" ? HOME_TOUR
          : app.tour.segment === "aiPrompt" ? AI_PROMPT_TOUR
-         : app.tour.segment === "simple" ? SIMPLE_TOUR
+         : app.tour.segment === "simple" ? (app.state && isStorefrontFlow(simpleState()) ? SIMPLE_TOUR_SF : SIMPLE_TOUR)
          : BUILDER_TOUR;
   }
   function tourTotal() { return tourSegmentList().length; }
@@ -9604,6 +9740,11 @@
       if (app.tour.index < list.length - 1) { app.tour.index++; renderTourStop(); }
       else { finishTour(false); }
       return;
+    }
+    // Anchor may be scrolled off (e.g. flow entered from a scrolled Home).
+    const ar = anchor.getBoundingClientRect();
+    if (ar.top < 70 || ar.bottom > window.innerHeight) {
+      try { anchor.scrollIntoView({ block: "center", behavior: "auto" }); } catch (e) {}
     }
     drawTourStop(stop, anchor);
   }
@@ -11020,6 +11161,7 @@
       });
     }
 
+    document.addEventListener("keydown", onModalKey);
     $("#bxModal").addEventListener("click", function (e) {
       if (e.target === $("#bxModal")) closeModal();
     });

@@ -22,6 +22,8 @@
   <!-- base.css MUST follow builder.css: it holds the --bx-* → --hx-* bridge. -->
   <link rel="stylesheet" href="styles/base.css" />
   <link rel="stylesheet" href="styles/views.css" />
+  <link rel="stylesheet" href="styles/steps.css" />
+  <link rel="stylesheet" href="styles/flow.css" />
   <!-- Config-driven Salesforce console screen atoms (screenFlow preview).
        Canonical stylesheet shared with the exported /demo deck — the Step-8
        preview renders the SAME .sf-* DOM the export ships, so it stays in sync.
@@ -41,7 +43,7 @@
 
   <!-- Modal -->
   <div class="bx-modal" id="bxModal" hidden>
-    <div class="bx-modal-card">
+    <div class="bx-modal-card" role="dialog" aria-modal="true" aria-labelledby="bxModalTitle" tabindex="-1">
       <div class="bx-modal-head">
         <div class="bx-modal-title" id="bxModalTitle">Modal</div>
         <button class="bx-icon-btn" data-action="close-modal" aria-label="Close">×</button>
@@ -51,7 +53,7 @@
   </div>
 
   <!-- Toast -->
-  <div class="bx-toast" id="bxToast" hidden></div>
+  <div class="bx-toast" id="bxToast" role="status" aria-live="polite" hidden></div>
 
   <!-- Scripts — order matters: shared modules first, app shell last.
        All are `defer`: they no longer block HTML parsing, download in
