@@ -2283,6 +2283,8 @@
       HOME.render(wrap, {
         onOpen:      function (id) { goBuilder(id); },
         onNew:       function () { openNewProjectChooser(); },
+        onStartStorefront: startStorefront,
+        onPath:      onPath,
         onImport:    function () { openImportModal(null); },
         onAiPrompt:  function () { goAiPrompt(); },
         onDuplicate: function (id, done) { STORE.duplicateProject(id).then(function () { done && done(); toast("Duplicated"); }); },
@@ -6720,7 +6722,7 @@
       var v = localStorage.getItem("bx-theme");
       if (v === "light" || v === "dark") return v;
     } catch (e) {}
-    return document.documentElement.getAttribute("data-theme") || "light";
+    return document.documentElement.getAttribute("data-theme") || "dark";
   }
   function setTheme(mode) {
     document.documentElement.setAttribute("data-theme", mode);
@@ -9069,6 +9071,30 @@
   //     or generating a script with Gemini (all offered on that step).
   //   • Aubrey script  — pull a ready-made script from Aubrey, which
   //     auto-fills the project, then drops you on the same step.
+  // ─── Launch paths (Home cards → actions) ──────────────────────
+  // Connected Storefront is the "retailCab" experience. The id stays
+  // retailCab everywhere internal; only the label changed.
+  function startStorefront() {
+    newSimpleProject(function (state) {
+      state.simple.selected = ["retailCab"];
+      state.simple.entry = "storefront";
+      simpleGoTo("basics");
+    });
+  }
+  const PATH_ACTIONS = {
+    storefront: startStorefront,
+    guided:     function () { newSimpleProject(); },
+    script:     function () { newProject(); },
+    aubrey:     function () { newProject(function () { openAubreyScriptPicker(); }); },
+    gallery:    function () { HOME.setTab("gallery"); },
+  };
+  function onPath(id) {
+    const p = window.HOLO_PATHS && window.HOLO_PATHS.byId(id);
+    const run = p && p.status === "live" && p.action && PATH_ACTIONS[p.action];
+    if (!run) { toast((p ? p.title : "That path") + " is coming soon."); return; }
+    run();
+  }
+
   function openNewProjectChooser() {
     const wrap = el("div", { class: "bx-newproj-chooser" });
     wrap.appendChild(el("p", { class: "bx-newproj-chooser-lede",
@@ -9098,15 +9124,9 @@
     grid.appendChild(primary);
     grid.appendChild(chooserCard(
       "🛍️",
-      "Retail CAB demo",
-      "Skip the menu — start straight on a Retail storefront + clienteling demo. Just add the customer and website.",
-      function () {
-        closeModal();
-        newSimpleProject(function (state) {
-          state.simple.selected = ["retailCab"];
-          simpleGoTo("basics");
-        });
-      }
+      "Connected Storefront",
+      "Skip the menu and start straight on a branded retail storefront. Just add the customer and website.",
+      function () { closeModal(); startStorefront(); }
     ));
 
     wrap.appendChild(grid);

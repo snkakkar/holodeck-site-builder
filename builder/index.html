@@ -6,19 +6,22 @@
   <title>Holodeck Builder — Authoring Workspace</title>
   <!-- Theme boot: set data-theme BEFORE the stylesheet loads so there is no
        light-to-dark flash. Uses the saved preference if the user picked one on
-       the Profile page, else follows the OS. Mirrors the bxScale inline script
+       the Profile page, else defaults to dark. Mirrors the bxScale inline script
        below and the bx-recs-view localStorage convention in builder.js. -->
   <script>
   (function () {
     try {
       var saved = localStorage.getItem('bx-theme');           // "light" | "dark" | null
-      var sys = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', saved || sys);
+      document.documentElement.setAttribute('data-theme', saved === 'light' || saved === 'dark' ? saved : 'dark');
     } catch (e) {}
   })();
   </script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400;1,600&family=Inter:wght@300;400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="builder.css" />
+  <!-- base.css MUST follow builder.css: it holds the --bx-* → --hx-* bridge. -->
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/views.css" />
   <!-- Config-driven Salesforce console screen atoms (screenFlow preview).
        Canonical stylesheet shared with the exported /demo deck — the Step-8
        preview renders the SAME .sf-* DOM the export ships, so it stays in sync.
@@ -112,6 +115,7 @@
   <!-- Simple / Guided mode: data-driven experience + question catalog
        (window.HOLO_SIMPLE_EXP). Read by builder.js's renderSimpleWizard. -->
   <script defer src="simple-experiences.js"></script>
+  <script defer src="paths.js"></script>
   <!-- module: uses dynamic import()/import.meta to lazy-load vendored pdf.js -->
   <script type="module" src="doc-extract.js"></script>
   <!-- Scale the authoring UI with the viewport. Sets --bx-scale on <html>;

@@ -1,0 +1,83 @@
+/* ════════════════════════════════════════════════════════════════
+   HOLODECK BUILDER — design tokens (--hx-*)
+   Dark is the default; light is [data-theme="light"]. Loaded BEFORE
+   builder.css. The legacy --bx-* bridge lives in base.css (loaded after
+   builder.css so it wins). Never name a file here screens.css — that name
+   belongs to ../demo/styles/screens.css.
+   ════════════════════════════════════════════════════════════════ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --hx-bg:            #070B18;
+  --hx-bg-2:          #0B1226;
+  --hx-surface:       rgba(17, 25, 48, 0.55);
+  --hx-surface-solid: #111A33;
+  --hx-surface-hover: rgba(28, 38, 70, 0.65);
+  --hx-line:          rgba(148, 163, 255, 0.14);
+  --hx-line-strong:   rgba(148, 163, 255, 0.32);
+  --hx-ink:           #EAF0FF;
+  --hx-ink-2:         #A7B3D1;
+  --hx-ink-3:         #8590B0;
+  --hx-accent:        #6E8BFF;
+  --hx-accent-hover:  #8AA2FF;
+  --hx-cyan:          #22D3EE;
+  --hx-violet:        #A78BFA;
+  --hx-success:       #34D399;
+  --hx-warn:          #FBBF24;
+  --hx-danger:        #F87171;
+  --hx-on-accent:     #FFFFFF;
+  --hx-grad-text:     linear-gradient(90deg, #7DD3FC, #818CF8, #C084FC);
+  --hx-glow:          0 0 0 1px var(--hx-line), 0 20px 60px -20px rgba(110, 139, 255, 0.45);
+  --hx-ambient:
+    radial-gradient(900px 520px at 15% -10%, rgba(99, 102, 241, 0.20), transparent 60%),
+    radial-gradient(800px 480px at 90% 0%, rgba(167, 139, 250, 0.20), transparent 60%);
+  --hx-e1: 0 1px 2px rgba(0, 0, 0, 0.20);
+  --hx-e2: 0 8px 24px -8px rgba(0, 0, 0, 0.35);
+  --hx-e3: 0 24px 64px -16px rgba(0, 0, 0, 0.50);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --hx-bg:            #F6F8FC;
+  --hx-bg-2:          #EEF2FA;
+  --hx-surface:       rgba(255, 255, 255, 0.72);
+  --hx-surface-solid: #FFFFFF;
+  --hx-surface-hover: rgba(255, 255, 255, 0.90);
+  --hx-line:          rgba(15, 23, 42, 0.08);
+  --hx-line-strong:   rgba(59, 91, 219, 0.35);
+  --hx-ink:           #0B1220;
+  --hx-ink-2:         #475569;
+  --hx-ink-3:         #64748B;
+  --hx-accent:        #3B5BDB;
+  --hx-accent-hover:  #2F4AC0;
+  --hx-cyan:          #0891B2;
+  --hx-violet:        #7C3AED;
+  --hx-success:       #059669;
+  --hx-warn:          #B45309;
+  --hx-danger:        #DC2626;
+  --hx-on-accent:     #FFFFFF;
+  --hx-grad-text:     linear-gradient(90deg, #2563EB, #7C3AED);
+  --hx-glow:          0 0 0 1px var(--hx-line), 0 18px 40px -18px rgba(59, 91, 219, 0.30);
+  --hx-ambient:
+    radial-gradient(900px 520px at 15% -10%, rgba(99, 102, 241, 0.10), transparent 60%),
+    radial-gradient(800px 480px at 90% 0%, rgba(167, 139, 250, 0.10), transparent 60%);
+  --hx-e1: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --hx-e2: 0 8px 24px -8px rgba(15, 23, 42, 0.14);
+  --hx-e3: 0 24px 64px -16px rgba(15, 23, 42, 0.22);
+}
+
+:root {
+  /* Radii */
+  --hx-r-1: 6px; --hx-r-2: 10px; --hx-r-3: 14px; --hx-r-4: 20px; --hx-r-5: 28px; --hx-r-pill: 999px;
+
+  /* Motion */
+  --hx-dur-fast: 120ms; --hx-dur-base: 200ms; --hx-dur-slow: 320ms; --hx-dur-reveal: 520ms;
+  --hx-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --hx-ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+
+  /* Layers (Share was 90, below the modal at 100) */
+  --hx-z-topbar: 50; --hx-z-menu: 60; --hx-z-banner: 70; --hx-z-modal: 100;
+  --hx-z-share: 110; --hx-z-toast: 200; --hx-z-zip: 210;
+}

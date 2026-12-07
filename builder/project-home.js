@@ -38,19 +38,13 @@
   function render(container, handlers) {
     container.innerHTML = "";
 
-    // Header band
-    const header = el("div", { class: "bx-home-head" }, [
-      el("div", {}, [
-        el("div", { class: "bx-main-eyebrow", text: "Your Projects" }),
-        el("h1", { class: "bx-main-title", text: "Holodeck Builder" }),
-        el("p", { class: "bx-main-sub",
-          text: "Create, reopen, duplicate, or rename your customer-specific demos. Everything saves to your account and syncs across devices." }),
-      ]),
-      el("div", { class: "bx-home-actions" }, [
-        primaryBtn("+ New Holodeck Project", function () { handlers.onNew && handlers.onNew(); }),
-      ]),
-    ]);
-    container.appendChild(header);
+    // Launchpad: hero (Connected Storefront) + alternative paths.
+    container.appendChild(launchpad(handlers));
+
+    // Projects section heading
+    container.appendChild(el("div", { class: "hx-section-head", id: "hxProjects" }, [
+      el("h2", { class: "hx-section-title", text: "Your projects" }),
+    ]));
 
     // Tab bar — My Projects | Shared with me. Shared is populated lazily the
     // first time it's opened (and refreshed on tab switch) so the default
@@ -347,42 +341,10 @@
   // First-run experience: explain what the tool does, what to bring,
   // and the fastest path to value. Three CTAs ranked by likelihood.
   function emptyState(handlers) {
-    const root = el("div", { class: "bx-home-firstrun" });
-
-    // Hero pitch
-    root.appendChild(el("div", { class: "bx-firstrun-hero" }, [
-      el("div", { class: "bx-firstrun-mark", text: "🪐" }),
-      el("h2", { class: "bx-firstrun-title", text: "Build a customer-specific Salesforce Holodeck" }),
-      el("p", { class: "bx-firstrun-sub",
-        html: "Enter a customer and their website — the builder analyzes the brand, picks the right experiences, and packages a ready-to-run demo folder. <strong>No code, no JSON, no slide editor.</strong> Have a script instead? You can start from that too." }),
-      el("div", { class: "bx-row bx-firstrun-ctas" }, [
-        primaryBtn("+ New Holodeck Project", function () { handlers.onNew && handlers.onNew(); }),
-      ]),
-    ]));
-
-    // What you'll need
-    root.appendChild(el("div", { class: "bx-firstrun-needs" }, [
-      el("div", { class: "bx-firstrun-needs-title", text: "What you'll need" }),
-      el("ul", { class: "bx-firstrun-needs-list" }, [
-        el("li", { text: "The customer's name and website (we'll pull the brand from it)" }),
-        el("li", { text: "Optional: a demo script or story outline (paste or upload) for more detail" }),
-        el("li", { text: "Optional: AubreyDemo links to embed live screens" }),
-      ]),
-    ]));
-
-    // Five-step preview
-    root.appendChild(el("div", { class: "bx-firstrun-steps" }, [
-      el("div", { class: "bx-firstrun-steps-title", text: "How it works" }),
-      el("ol", { class: "bx-firstrun-steps-list" }, [
-        firstrunStep("1", "Add customer details", "Industry, audience, products — sets the recommendation tone."),
-        firstrunStep("2", "Paste your demo script", "We extract foundations, personas, and journey acts locally in your browser."),
-        firstrunStep("3", "Apply the recommended narrative", "Eight to ten slides grouped into Intro / Journey / Persona / Demo / Business Value."),
-        firstrunStep("4", "Preview the demo", "Realistic previews — what you see is what ships."),
-        firstrunStep("5", "Download the complete ZIP", "A runnable demo/ folder with HTML, CSS, JS, config, and a README."),
-      ]),
-    ]));
-
-    return root;
+    return el("div", { class: "hx-empty" }, [
+      el("div", { class: "hx-empty-title", text: "No projects yet" }),
+      el("div", { class: "hx-empty-sub", text: "Start with Connected Storefront above. It takes a customer name and a website." }),
+    ]);
   }
 
   function firstrunStep(num, title, body) {
@@ -393,6 +355,149 @@
         el("div", { class: "bx-firstrun-step-body", text: body }),
       ]),
     ]);
+  }
+
+  // ─── Launchpad ─────────────────────────────────────────────────
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function svg(markup, cls) {
+    const w = document.createElement("span");
+    w.className = cls || "hx-svg";
+    w.innerHTML = markup;
+    return w;
+  }
+  const CLOUD = '<svg viewBox="0 0 64 44" aria-hidden="true"><g fill="#1B96FF"><circle cx="20" cy="26" r="11"/><circle cx="32" cy="17" r="13"/><circle cx="46" cy="24" r="11"/><circle cx="33" cy="30" r="12"/></g><text x="32" y="28" text-anchor="middle" font-family="Inter,sans-serif" font-size="9" font-weight="600" fill="#fff" font-style="italic">salesforce</text></svg>';
+  const ART = {
+    storefront: '<svg viewBox="0 0 520 300" aria-hidden="true"><defs><linearGradient id="hxg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6E8BFF"/><stop offset="1" stop-color="#A78BFA"/></linearGradient><linearGradient id="hxg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B2547"/><stop offset="1" stop-color="#0E1530"/></linearGradient></defs><g class="hx-art-float"><rect x="40" y="26" width="440" height="248" rx="16" fill="url(#hxg2)" stroke="rgba(148,163,255,.35)"/><rect x="40" y="26" width="440" height="34" rx="16" fill="rgba(148,163,255,.10)"/><circle cx="62" cy="43" r="4.500" fill="#F87171"/><circle cx="78" cy="43" r="4.500" fill="#FBBF24"/><circle cx="94" cy="43" r="4.500" fill="#34D399"/><rect x="128" y="35" width="220" height="16" rx="8" fill="rgba(148,163,255,.16)"/><rect x="64" y="80" width="120" height="14" rx="7" fill="url(#hxg1)"/><rect x="64" y="104" width="200" height="8" rx="4" fill="rgba(234,240,255,.28)"/><rect x="64" y="120" width="160" height="8" rx="4" fill="rgba(234,240,255,.16)"/><rect x="64" y="142" width="84" height="26" rx="13" fill="#6E8BFF"/><g><rect x="64" y="186" width="88" height="70" rx="10" fill="rgba(110,139,255,.22)"/><rect x="162" y="186" width="88" height="70" rx="10" fill="rgba(167,139,250,.22)"/><rect x="260" y="186" width="88" height="70" rx="10" fill="rgba(34,211,238,.20)"/><rect x="358" y="186" width="96" height="70" rx="10" fill="rgba(110,139,255,.14)"/></g><rect x="300" y="78" width="154" height="92" rx="12" fill="rgba(255,255,255,.06)" stroke="rgba(148,163,255,.25)"/><circle cx="326" cy="104" r="14" fill="url(#hxg1)"/><rect x="348" y="96" width="86" height="8" rx="4" fill="rgba(234,240,255,.5)"/><rect x="348" y="112" width="64" height="8" rx="4" fill="rgba(234,240,255,.28)"/><rect x="316" y="136" width="124" height="22" rx="11" fill="rgba(110,139,255,.30)"/></g></svg>',
+    guided:     '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M64 14 28 66h28l-8 40 44-56H64z"/></g></svg>',
+    script:     '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="26" y="16" width="68" height="88" rx="10"/><path d="M42 40h36M42 58h36M42 76h22"/></g></svg>',
+    aubrey:     '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M60 16l9 26 26 9-26 9-9 26-9-26-26-9 26-9z"/><path d="M92 82l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/></g></svg>',
+    gallery:    '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="18" y="24" width="38" height="34" rx="8"/><rect x="64" y="24" width="38" height="34" rx="8"/><rect x="18" y="66" width="38" height="30" rx="8"/><rect x="64" y="66" width="38" height="30" rx="8"/></g></svg>',
+    contentful: '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"><circle cx="60" cy="34" r="12"/><circle cx="60" cy="86" r="12"/><circle cx="34" cy="60" r="12"/><circle cx="86" cy="60" r="12"/></g></svg>',
+    palmata:    '<svg viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M60 100V54M60 54C60 36 46 24 28 24c0 16 12 30 32 30zM60 54c0-18 14-30 32-30 0 16-12 30-32 30z"/></g></svg>',
+  };
+  const ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function badgeEl(label) {
+    const k = label.toLowerCase().replace(/[^a-z]+/g, "-");
+    return el("span", { class: "hx-pill hx-pill-" + k, text: label });
+  }
+
+  function launchpad(handlers) {
+    const P = global.HOLO_PATHS;
+    const root = el("section", { class: "hx-launch", "data-tour": "paths" });
+
+    root.appendChild(el("div", { class: "hx-launch-head" }, [
+      el("h1", { class: "hx-display", html: 'What are we <span class="hx-grad">building</span> today?' }),
+      el("p", { class: "hx-lede", text: "Pick the path that fits your customer. Connected Storefront is the fastest way to a demo." }),
+    ]));
+    if (!P) return root;
+
+    // ── Hero ─────────────────────────────────────────────────────
+    const hero = P.hero();
+    const heroCard = el("article", { class: "hx-hero hx-glass", "data-tour": "new-project", "data-exp-id": "retailCab" });
+    const heroHead = el("button", { class: "hx-hero-main", type: "button", "aria-expanded": "false", "aria-controls": "hxHeroSteps" }, [
+      el("div", { class: "hx-hero-copy" }, [
+        el("div", { class: "hx-hero-top" }, [
+          el("span", { class: "hx-eyebrow hx-eyebrow-cyan", text: hero.eyebrow }),
+          el("span", { class: "hx-pills" }, hero.badges.map(badgeEl)),
+        ]),
+        el("h2", { class: "hx-hero-title", text: hero.title }),
+        el("p", { class: "hx-hero-blurb", text: hero.blurb }),
+        el("span", { class: "hx-hero-cta" }, [
+          el("span", { class: "hx-hero-cta-label", text: "See how it works" }),
+          svg(ARROW, "hx-arrow"),
+        ]),
+      ]),
+      svg(ART.storefront, "hx-hero-art"),
+    ]);
+    const stepsWrap = el("div", { class: "hx-steps-wrap", id: "hxHeroSteps" });
+    const stepsInner = el("div", { class: "hx-steps-inner" });
+    const stepList = el("ol", { class: "hx-steps" }, hero.steps.map(function (st, i) {
+      return el("li", { class: "hx-step", style: "--i:" + i }, [
+        el("span", { class: "hx-step-num", text: String(i + 1) }),
+        el("span", { class: "hx-step-title", text: st.title }),
+        el("span", { class: "hx-step-body", text: st.body }),
+      ]);
+    }));
+    const startBtn = el("button", { class: "hx-btn hx-btn-primary hx-btn-lg", type: "button" }, [
+      el("span", { text: "Start building" }), svg(ARROW, "hx-arrow"),
+    ]);
+    startBtn.addEventListener("click", function (e) { e.stopPropagation(); handlers.onStartStorefront && handlers.onStartStorefront(); });
+    stepsInner.appendChild(stepList);
+    stepsInner.appendChild(el("div", { class: "hx-steps-foot" }, [
+      startBtn,
+      el("span", { class: "hx-steps-note", text: "Nothing is created until you press Start." }),
+    ]));
+    stepsWrap.appendChild(stepsInner);
+    heroCard.appendChild(heroHead);
+    heroCard.appendChild(stepsWrap);
+
+    function setOpen(open) {
+      heroCard.classList.toggle("is-open", open);
+      heroHead.setAttribute("aria-expanded", open ? "true" : "false");
+      heroHead.querySelector(".hx-hero-cta-label").textContent = open ? "Hide steps" : "See how it works";
+      if (open) setTimeout(function () { startBtn.focus({ preventScroll: true }); }, 380);
+    }
+    heroHead.addEventListener("click", function () { setOpen(!heroCard.classList.contains("is-open")); });
+    heroCard.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && heroCard.classList.contains("is-open")) { setOpen(false); heroHead.focus(); }
+    });
+    root.appendChild(heroCard);
+
+    // ── Alternatives ─────────────────────────────────────────────
+    root.appendChild(el("div", { class: "hx-section-head" }, [
+      el("h2", { class: "hx-section-title", text: "Or start another way" }),
+    ]));
+    const grid = el("div", { class: "hx-alts", role: "list" });
+    P.alts().forEach(function (p, i) {
+      const soon = p.status === "comingSoon";
+      const card = el("button", {
+        class: "hx-alt hx-glass" + (soon ? " is-soon" : ""), type: "button", role: "listitem",
+        "data-path": p.id, style: "--i:" + i,
+        "aria-disabled": soon ? "true" : "false",
+      }, [
+        el("div", { class: "hx-alt-art" }, [
+          svg(CLOUD, "hx-cloud"),
+          el("span", { class: "hx-plus", text: "+" }),
+          svg(ART[p.art] || "", "hx-alt-icon"),
+        ]),
+        el("div", { class: "hx-alt-body" }, [
+          el("div", { class: "hx-alt-top" }, [
+            el("span", { class: "hx-eyebrow", text: p.eyebrow }),
+            el("span", { class: "hx-pills" }, p.badges.map(badgeEl)),
+          ]),
+          el("h3", { class: "hx-alt-title", text: p.title }),
+          el("p", { class: "hx-alt-blurb", text: p.blurb }),
+          soon ? el("span", { class: "hx-alt-cta is-muted", text: "We'll let you know" })
+               : el("span", { class: "hx-alt-cta" }, [el("span", { text: "Open" }), svg(ARROW, "hx-arrow")]),
+        ]),
+      ]);
+      card.addEventListener("click", function () { handlers.onPath && handlers.onPath(p.id); });
+      grid.appendChild(card);
+    });
+    root.appendChild(grid);
+    root.appendChild(el("p", { class: "hx-hint", text: "Tab or arrow keys to move, Enter to open." }));
+
+    // Roving arrow-key navigation across the alternative cards.
+    grid.addEventListener("keydown", function (e) {
+      const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+      if (!(e.key in keys) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const items = Array.prototype.slice.call(grid.querySelectorAll(".hx-alt"));
+      const at = items.indexOf(document.activeElement);
+      if (at < 0) return;
+      e.preventDefault();
+      items[(at + keys[e.key] + items.length) % items.length].focus();
+    });
+    return root;
+  }
+
+  function setTab(key) {
+    state.tab = key;
+    const tabs = document.querySelectorAll(".bx-home-tab");
+    const names = { mine: 0, shared: 1, gallery: 2 };
+    if (tabs[names[key]]) tabs[names[key]].click();
+    const target = document.getElementById("hxProjects");
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // ─── Tiny prompts (no native dialogs that look ugly) ──────────
@@ -464,5 +569,5 @@
     return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   }
 
-  global.HOLO_HOME = { render: render };
+  global.HOLO_HOME = { render: render, setTab: setTab };
 })(window);

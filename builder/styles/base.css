@@ -1,0 +1,73 @@
+/* ════════════════════════════════════════════════════════════════
+   base.css — loaded AFTER builder.css.
+   1) Legacy bridge: re-point the old --bx-* variables at --hx-* so the
+      9-step views, Profile, Feedback, Reporting and modals take the new
+      palette. builder.css sets --bx-* on `:root` and `:root[data-theme=dark]`
+      (specificity 0,2,0); `:root[data-theme]` ties it and wins on order.
+   2) Reduced motion + z-index fixes.
+   ════════════════════════════════════════════════════════════════ */
+:root[data-theme] {
+  --bx-bg:     var(--hx-bg);
+  --bx-bg-2:   var(--hx-bg-2);
+  --bx-card:   var(--hx-surface-solid);
+  --bx-line:   var(--hx-line);
+  --bx-line-2: var(--hx-line-strong);
+  --bx-ink:    var(--hx-ink);
+  --bx-ink-2:  var(--hx-ink-2);
+  --bx-ink-3:  var(--hx-ink-3);
+
+  --bx-warn:     var(--hx-warn);
+  --bx-good:     var(--hx-success);
+  --bx-error:    var(--hx-danger);
+
+  --bx-action:       var(--hx-accent);
+  --bx-action-hover: var(--hx-accent-hover);
+  --bx-action-soft:  color-mix(in srgb, var(--hx-accent) 16%, transparent);
+  --bx-action-ring:  color-mix(in srgb, var(--hx-accent) 35%, transparent);
+
+  --bx-sky:  var(--hx-accent-hover);
+  --bx-cyan: var(--hx-cyan);
+  --bx-grad-text: var(--hx-grad-text);
+  --bx-grad-page: var(--hx-ambient), linear-gradient(180deg, var(--hx-bg) 0%, var(--hx-bg-2) 100%);
+  --bx-glow:       var(--hx-e2);
+  --bx-glow-hover: var(--hx-glow);
+  --bx-shadow:     var(--hx-e2);
+  --bx-shadow-2:   var(--hx-e3);
+
+  --bx-glass:        var(--hx-surface);
+  --bx-glass-2:      var(--hx-surface);
+  --bx-glass-border: var(--hx-line);
+  --bx-glass-border-hover: var(--hx-line-strong);
+  --bx-tint:         color-mix(in srgb, var(--hx-accent) 16%, transparent);
+  --bx-tint-ink:     var(--hx-accent-hover);
+  --bx-topbar-bg:    color-mix(in srgb, var(--hx-bg) 88%, transparent);
+  --bx-navy:         var(--hx-ink);
+}
+:root[data-theme="dark"] {
+  --bx-warn-bg:  rgba(251, 191, 36, 0.14);
+  --bx-good-bg:  rgba(52, 211, 153, 0.14);
+  --bx-error-bg: rgba(248, 113, 113, 0.14);
+}
+:root[data-theme="light"] {
+  --bx-warn-bg:  #fff4e0;
+  --bx-good-bg:  #e6f5ec;
+  --bx-error-bg: #fbeef0;
+}
+
+/* Share overlay must sit above the modal (was 90 < 100). Toast/ZIP stay above both. */
+.bx-share-overlay { z-index: var(--hx-z-share); }
+
+/* Keyboard focus ring, consistent across both themes */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--hx-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
