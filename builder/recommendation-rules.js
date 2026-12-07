@@ -439,7 +439,7 @@
     },
     {
       id: "slide-retail-cab-app-console",
-      title: "Retail CAB Storefront Moment",
+      title: "Connected Storefront Moment",
       type: "slide",
       layout: "appConsoleIframe",
       appId: "retailCab",

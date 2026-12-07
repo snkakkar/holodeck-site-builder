@@ -15,9 +15,9 @@ const jwt = "e30." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1
 
 const projects = empty ? [] : [
   { id: "p1", name: "Cavender's Storefront", owner_id: "u1", updated_at: new Date().toISOString(), created_at: new Date().toISOString(),
-    data: { id: "p1", name: "Cavender's Storefront", mode: "simple", project: { customerName: "Cavender's", industry: "Retail" }, simple: { panel: "done", selected: ["retailCab"] } } },
+    state: { id: "p1", name: "Cavender's Storefront", mode: "simple", project: { customerName: "Cavender's", industry: "Retail" }, simple: { panel: "done", selected: ["retailCab"] } } },
   { id: "p2", name: "Kendra Scott demo", owner_id: "u1", updated_at: new Date(Date.now() - 86400000 * 2).toISOString(), created_at: new Date().toISOString(),
-    data: { id: "p2", name: "Kendra Scott demo", mode: "simple", project: { customerName: "Kendra Scott", industry: "Retail" }, simple: { panel: "basics", selected: ["retailCab"] } } },
+    state: { id: "p2", name: "Kendra Scott demo", mode: "simple", project: { customerName: "Kendra Scott", industry: "Retail" }, simple: { panel: "basics", selected: ["retailCab"] } } },
 ];
 
 (async () => {
@@ -30,7 +30,13 @@ const projects = empty ? [] : [
   await page.route("**/auth/token*", r => r.fulfill({ json: { token: jwt } }));
   await page.route("**/rest/v1/**", r => {
     const u = r.request().url();
-    if (/\/projects/.test(u) && r.request().method() === "GET") return r.fulfill({ json: projects });
+    const m = r.request().method();
+    if (/\/projects/.test(u) && m === "GET") return r.fulfill({ json: projects });
+    if (/\/projects/.test(u) && (m === "POST" || m === "PATCH" || m === "PUT")) {
+      let b = {}; try { b = JSON.parse(r.request().postData() || "{}"); } catch (e) {}
+      if (Array.isArray(b)) b = b[0] || {};
+      return r.fulfill({ status: 201, json: [Object.assign({ id: b.id || "new1", owner_id: "u1", created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, b)] });
+    }
     return r.fulfill({ json: [] });
   });
   await page.route("**/api/**", r => r.fulfill({ json: {} }));
@@ -44,6 +50,15 @@ const projects = empty ? [] : [
     await page.waitForTimeout(1500);
     await page.screenshot({ path: out + "-proj.png", fullPage: true });
     console.log("saved", out + "-proj.png");
+    await browser.close(); return;
+  }
+  if (flags.includes("--start")) {
+    await page.click(".hx-hero-main");
+    await page.waitForTimeout(900);
+    await page.click(".hx-btn-primary.hx-btn-lg");
+    await page.waitForTimeout(1800);
+    await page.screenshot({ path: out + "-basics.png", fullPage: true });
+    console.log("saved", out + "-basics.png");
     await browser.close(); return;
   }
   await page.click(".hx-hero-main");

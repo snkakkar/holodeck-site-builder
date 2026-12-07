@@ -533,7 +533,7 @@
           ]).then(function (results) {
             const images = results[0], styledImages = results[1], heroImages = results[2];
             const config = CG.buildStorefrontConfig(found, cx, images, scraped && scraped.brandColor, styledImages, scraped, heroImages);
-            status("Retail CAB configuration ready.", 1);
+            status("Connected Storefront configuration ready.", 1);
             return { found: found, config: config, usedGemini: true };
           }).catch(function (err) {
             if (global.console) console.warn("[retailCab] image generation failed:", (err && err.message) || err);

@@ -466,6 +466,13 @@
   // "generating" flags persisted in state. On a fresh open nothing is running,
   // so the flags would resurrect a progress bar for a build that is not there.
   // Returns true if anything was cleared (caller then saves once).
+  // The Connected Storefront flow is the Simple wizard with only retailCab
+  // selected (or started from the Home hero). It skips the experiences menu.
+  function isStorefrontFlow(sim) {
+    return !!sim && (sim.entry === "storefront" ||
+      (Array.isArray(sim.selected) && sim.selected.length === 1 && sim.selected[0] === "retailCab"));
+  }
+
   function clearStaleBuildFlags(state) {
     let changed = false;
     if (!state) return false;
@@ -486,11 +493,12 @@
     if (sim && typeof sim === "object" && sim.panel === "generate") {
       // Finished builds route to "done" (same test the Build chip uses: the
       // persisted deck, not just the _done flag, so older projects count);
-      // an interrupted one back to the menu.
+      // an interrupted one back to the start (basics for the storefront flow,
+      // since its experiences menu is hidden).
       const built = !!(sim._done || (state.slides || []).some(function (sl) {
         return !sl.sectionId || sl.sectionId === "demo";
       }));
-      sim.panel = built ? "done" : "menu";
+      sim.panel = built ? "done" : (isStorefrontFlow(sim) ? "basics" : "menu");
       sim._progress = 0;
       sim._status = "";
       changed = true;
@@ -639,7 +647,13 @@
     const sim = simpleState();
     container.innerHTML = "";
 
-    const head = el("div", { class: "bx-simple-head" }, [
+    const sf = isStorefrontFlow(sim);
+    const head = el("div", { class: "bx-simple-head" }, sf ? [
+      el("div", { class: "bx-simple-eyebrow", text: "Connected Storefront" }),
+      el("h1", { class: "bx-simple-title", text: "Build a branded storefront" }),
+      el("p", { class: "bx-simple-sub", text:
+        "Add the customer and their website. AI builds the catalog, imagery and shopping stylist, then hands you a live preview and a runnable ZIP." }),
+    ] : [
       el("div", { class: "bx-simple-eyebrow", text: "⚡ Simple / Guided" }),
       el("h1", { class: "bx-simple-title", text: "Build a demo in a few clicks" }),
       el("p", { class: "bx-simple-sub", text:
@@ -698,9 +712,11 @@
     ];
     const order = ["menu", "basics", "questions", "generate", "done"];
     const activeIdx = order.indexOf(sim.panel);
+    const sfFlow = isStorefrontFlow(sim);
+    const shown = sfFlow ? STEPS.filter(function (st) { return st.panel !== "menu"; }) : STEPS;
 
     const bar = el("div", { class: "bx-simple-steps" });
-    STEPS.forEach(function (st) {
+    shown.forEach(function (st, idx) {
       const isActive = st.panels.indexOf(sim.panel) !== -1;
       // A step is "done" once we've moved past its last panel in the flow.
       const lastPanelIdx = order.indexOf(st.panels[st.panels.length - 1]);
@@ -712,8 +728,9 @@
       const chip = el("button", {
         class: "bx-simple-step" + (isActive ? " is-active" : "") + (isDone ? " is-done" : ""),
         type: "button",
+        "data-panel": st.panel,
       }, [
-        el("span", { class: "bx-simple-step-num", text: String(st.n) }),
+        el("span", { class: "bx-simple-step-num", text: String(sfFlow ? idx + 1 : st.n) }),
         el("span", { class: "bx-simple-step-label", text: st.label }),
       ]);
       if (!enabled) chip.disabled = true;
@@ -928,7 +945,7 @@
     const grid = el("div", { class: "bx-simple-cards" });
     simpleExperiences().forEach(function (exp) {
       const on = sim.selected.indexOf(exp.id) !== -1;
-      const card = el("button", { class: "bx-simple-card" + (on ? " is-on" : ""), type: "button" }, [
+      const card = el("button", { class: "bx-simple-card" + (on ? " is-on" : ""), type: "button", "data-exp-id": exp.id }, [
         el("div", { class: "bx-simple-card-icon", text: exp.icon || "•" }),
         el("div", { class: "bx-simple-card-body" }, [
           el("div", { class: "bx-simple-card-title", text: exp.label }),
@@ -989,7 +1006,7 @@
   function renderSimpleBasics(body, sim) {
     const p = app.state.project = app.state.project || {};
     sim._edited = sim._edited || {};
-    body.appendChild(el("h2", { class: "bx-simple-h2", text: "2 · Customer basics" }));
+    body.appendChild(el("h2", { class: "bx-simple-h2", text: (isStorefrontFlow(sim) ? "1" : "2") + " · Customer basics" }));
     body.appendChild(el("p", { class: "bx-simple-hint", text: "Enter the customer and their website, then Analyze — we'll fill in the logo, brand colors and industry for you." }));
 
     const b = app.state.brand = app.state.brand || {
@@ -1125,7 +1142,7 @@
       ]),
       el("div", { class: "bx-simple-field" }, [
         el("span", { class: "bx-simple-label", text: "Logo" }),
-        el("span", { class: "bx-simple-qhint", text: "Fetched from the website — or upload your own. Used in the Retail CAB & clienteling apps." }),
+        el("span", { class: "bx-simple-qhint", text: "Fetched from the website — or upload your own. Used in the Connected Storefront & clienteling apps." }),
         logoFile,
       ]),
       el("div", { class: "bx-simple-field" }, [
@@ -1209,7 +1226,9 @@
     }
 
     body.appendChild(simpleNav([
-      btn("← Back", "bx-btn-secondary", function () { simpleGoTo("menu"); }),
+      btn("← Back", "bx-btn-secondary", function () {
+        if (isStorefrontFlow(sim)) { goHome(); } else { simpleGoTo("menu"); }
+      }),
       btn("💾 Save", "bx-btn-secondary", saveNow),
       nextBtn,
     ]));
@@ -1250,7 +1269,7 @@
 
   // Panel 3 — general (cross-experience) + per-experience optional follow-up questions.
   function renderSimpleQuestions(body, sim) {
-    body.appendChild(el("h2", { class: "bx-simple-h2", text: "3 · Optional details" }));
+    body.appendChild(el("h2", { class: "bx-simple-h2", text: (isStorefrontFlow(sim) ? "2" : "3") + " · Optional details" }));
     body.appendChild(el("p", { class: "bx-simple-hint", text: "All optional — skip anything and the AI fills it in. These steer the generated content." }));
 
     // General group: questions shared across multiple experiences (search
@@ -1374,12 +1393,12 @@
     const cabSlice = ((s.apps || {}).retailCab) || null;
     if (sim.selected && sim.selected.indexOf("retailCab") !== -1 && cabSlice && cabSlice._usedGemini === false) {
       body.appendChild(el("div", { class: "bx-alert is-error", role: "alert", text:
-        "The Retail CAB storefront fell back to template defaults because AI generation didn't complete. Retry to build it with AI." }));
+        "The Connected Storefront fell back to template defaults because AI generation didn't complete. Retry to build it with AI." }));
     }
     body.appendChild(el("div", { class: "bx-simple-done-actions" }, [
       zipBtn,
       rebuildBtn,
-      btn("Edit selections", "bx-btn-secondary", function () { simpleGoTo("menu"); }),
+      btn(isStorefrontFlow(sim) ? "Edit brand" : "Edit selections", "bx-btn-secondary", function () { simpleGoTo(isStorefrontFlow(sim) ? "basics" : "menu"); }),
     ]));
     // Storefront walkthrough toggle: BrandConfig.tour.enabled drives the
     // "Take the tour" pill in both the preview and the exported ZIP.
@@ -1413,7 +1432,7 @@
       pFrame.appendChild(el("iframe", {
         src: previewUrlFor({ previewUrl: "/demo-apps/retail-cab/" }, cabSlice),
         name: handoff,
-        title: "Retail CAB storefront preview",
+        title: "Connected Storefront preview",
         loading: "lazy",
         sandbox: "allow-scripts allow-same-origin allow-forms allow-popups",
         style: "width:100%;height:520px;border:0;border-radius:10px;background:#fff",
@@ -4156,7 +4175,7 @@
     },
     {
       id: "retailCab",
-      name: "Retail CAB Demo Creator",
+      name: "Connected Storefront",
       tagline: "AI-generated interactive storefront — full catalog, AI stylist chat, order tracking, loyalty sign-in",
       icon: "🛒",
       previewUrl: "/demo-apps/retail-cab/",
@@ -9404,16 +9423,14 @@
       id: "simple-cards",
       getAnchor: function () { return document.querySelector(".bx-simple-cards"); },
       title: "Pick your experiences",
-      body: function () { return el("p", { text: "Each card becomes a slide and, for the apps, a working demo. Retail CAB is the flagship — a full storefront that already covers Cimulate-style search, D360, Agentforce, personalization and Commerce Cloud." }); },
+      body: function () { return el("p", { text: "Each card becomes a slide and, for the apps, a working demo. Connected Storefront is the flagship — a full storefront that already covers Cimulate-style search, D360, Agentforce, personalization and Commerce Cloud." }); },
     },
     {
       id: "simple-cab",
       getAnchor: function () {
-        const cards = document.querySelectorAll(".bx-simple-cards .bx-simple-card");
-        for (let i = 0; i < cards.length; i++) if (/retail cab/i.test(cards[i].textContent || "")) return cards[i];
-        return null;
+        return document.querySelector(".bx-simple-cards [data-exp-id='retailCab']");
       },
-      title: "Retail CAB storefront",
+      title: "Connected Storefront",
       body: function () { return el("p", { text: "AI builds the catalog, product photos, styled looks, personas and a scripted shopping agent in the customer's brand, scraped from their site first so the products are real." }); },
     },
     {

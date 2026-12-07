@@ -165,7 +165,7 @@
   const APP_META = {
     clienteling: { name: "Clienteling",       blurb: "Store-associate concierge — unified guest view, live coaching, and event prep." },
     cimulate:    { name: "Cimulate Search",   blurb: "Intent-aware product search + shopper/service concierge agent." },
-    retailCab:   { name: "Retail CAB Storefront", blurb: "AI-generated retail storefront — catalog, styled looks, and an AI shopping stylist. Covers Cimulate-style search, D360, Agentforce, personalization, and Commerce Cloud-style checkout." },
+    retailCab:   { name: "Connected Storefront", blurb: "AI-generated retail storefront — catalog, styled looks, and an AI shopping stylist. Covers Cimulate-style search, D360, Agentforce, personalization, and Commerce Cloud-style checkout." },
   };
 
   // ─── Public entry point ──────────────────────────────────────
@@ -504,7 +504,7 @@
     const products = config.products || config.catalog || [];
     return bakeRetailCabImages(brandConfig, products).then(function (baked) {
       const configJs = GEN
-        ? GEN.toBrandConfigJs(baked.brandConfig, (baked.brandConfig.brand && baked.brandConfig.brand.name) || "Retail CAB")
+        ? GEN.toBrandConfigJs(baked.brandConfig, (baked.brandConfig.brand && baked.brandConfig.brand.name) || "Connected Storefront")
         : "window.BrandConfig = " + JSON.stringify(baked.brandConfig, null, 2) + ";\n";
       const productsJson = GEN
         ? GEN.toProductsJson(baked.products)
@@ -1133,7 +1133,7 @@
       "",
       "## Why `node serve.js`?",
       "",
-      "Some slides embed a built app (Clienteling, Retail CAB, …) in an iframe,",
+      "Some slides embed a built app (Clienteling, Connected Storefront, …) in an iframe,",
       "and browsers are stricter about iframes on `file://` pages. Run",
       "`node serve.js` from **this unzipped folder itself, not the `demo/`",
       "subfolder** — built apps live in a sibling `apps/` folder and load via",
