@@ -186,3 +186,13 @@ body {
   .hx-art-float { animation: none; }
   .hx-step { opacity: 1; transform: none; }
 }
+
+/* ── Login ─────────────────────────────────────────────────────── */
+.bx-shell.is-single:has(.hx-login) .bx-page { display: grid; place-items: center; min-height: calc(100vh - 140px); padding-top: 0; }
+.hx-login { width: min(460px, 100%); padding: 44px 40px 34px; text-align: center; box-shadow: var(--hx-glow); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.hx-login-title { font-size: clamp(30px, 4vw, 40px); margin: 18px 0 0; }
+.hx-login .hx-lede { font-size: 16px; margin: 12px 0 26px; }
+.hx-login .bx-alert { width: 100%; text-align: left; margin-bottom: 14px; }
+.hx-login-btn { justify-content: center; width: 100%; padding: 14px 22px; border-radius: var(--hx-r-pill); font-weight: 700; }
+.hx-login-fine { margin: 14px 0 0; font-size: 12px; color: var(--hx-ink-3); }
+.hx-enter .hx-login { animation: hx-rise var(--hx-dur-reveal) var(--hx-ease-out) both; }

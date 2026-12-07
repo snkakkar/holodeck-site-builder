@@ -2209,6 +2209,8 @@
       right.appendChild(actionBtn("Export", "bx-btn-primary", function () { openExportModal(); }));
     }
 
+    right.appendChild(themeToggleButton());
+
     // Sign-out is always available once authenticated (any non-login view).
     if (AUTH && AUTH.isAuthed() && app.view !== "login") {
       const u = AUTH.currentUser();
@@ -2219,6 +2221,21 @@
       }
       right.appendChild(actionBtn("Sign out", "bx-btn-ghost", function () { signOut(); }));
     }
+  }
+
+  // Sun/moon switch. Shows the icon of the theme you would switch TO.
+  const SUN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  function themeToggleButton() {
+    const dark = getTheme() === "dark";
+    const b = el("button", {
+      class: "hx-theme-toggle",
+      title: dark ? "Switch to light theme" : "Switch to dark theme",
+      "aria-label": dark ? "Switch to light theme" : "Switch to dark theme",
+      on: { click: function () { setTheme(dark ? "light" : "dark"); renderTopbar(); } },
+    });
+    b.innerHTML = dark ? SUN_SVG : MOON_SVG;
+    return b;
   }
 
   // Round avatar showing the user's initials. Source order for the name:
@@ -2258,6 +2275,14 @@
   function renderShell() {
     const shell = $("#bxShell");
     shell.innerHTML = "";
+
+    // Entry animation plays only when the screen actually changes; the many
+    // renderShell() calls for edits/toggles within a screen must not replay it.
+    const sim = app.state && app.state.simple;
+    const screenKey = [app.view, app.state && app.state.id, app.state && app.state.mode,
+      sim && sim.panel, app.state && app.state.step].join("|");
+    shell.classList.toggle("hx-enter", screenKey !== app._screenKey);
+    app._screenKey = screenKey;
 
     // The quality footer belongs only to the builder view. For other views
     // strip it; for the builder, leave it so renderQualityFooter can update
@@ -10863,16 +10888,21 @@
 
     function paint() {
       wrap.innerHTML = "";
-      const card = el("div", { class: "bx-login-card" });
+      const card = el("div", { class: "bx-login-card hx-login hx-glass" });
 
-      card.appendChild(el("div", { class: "bx-firstrun-mark", text: "🪐" }));
-      card.appendChild(el("h1", { class: "bx-main-title", text: "Holodeck Builder" }));
-      card.appendChild(el("p", { class: "bx-main-sub", text: "Sign in with your Salesforce Google account." }));
+      card.appendChild(el("span", { class: "hx-pill hx-pill-new", text: "Open beta" }));
+      const h = el("h1", { class: "hx-display hx-login-title" });
+      h.appendChild(document.createTextNode("Build customer demos in "));
+      h.appendChild(el("span", { class: "hx-grad", text: "minutes" }));
+      card.appendChild(h);
+      card.appendChild(el("p", { class: "hx-lede", text: "Sign in with your Salesforce Google account." }));
 
       if (ui.error)  card.appendChild(el("div", { class: "bx-alert is-error", text: ui.error }));
       if (ui.notice) card.appendChild(el("div", { class: "bx-alert is-warn", text: ui.notice }));
 
-      card.appendChild(actionBtn(ui.busy ? "Redirecting…" : "Continue with Google", "bx-btn-primary is-block", doGoogle));
+      const btn = actionBtn(ui.busy ? "Redirecting…" : "Continue with Google", "bx-btn-primary is-block hx-login-btn", doGoogle);
+      card.appendChild(btn);
+      card.appendChild(el("p", { class: "hx-login-fine", text: "@salesforce.com accounts only" }));
 
       wrap.appendChild(card);
     }
