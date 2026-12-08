@@ -187,10 +187,10 @@
     var h = '<div class="pm-info">' + ic("info") + "Topics shows how your brand appears across AI-generated answers — topic by topic, prompt by prompt.</div>" +
       '<div class="pm-row"><div class="pm-tabs pm-grow" role="tablist" style="margin-bottom:0;border:0">' +
       ["topics", "prompts"].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (u.tab === t) + '" class="pm-tab' + (u.tab === t ? " is-on" : "") + '"' + A("tab", t) + ">" + (t === "topics" ? "Topics" : "Prompts") + "</button>"; }).join("") + "</div>" +
-      '<label class="pm-search" style="max-width:380px">' + ic("search", 15) + '<input type="search" aria-label="Filter by brand, topic, prompt or keyword" placeholder="Filter by brand, topic, prompt or keyword..." value="' + e(q) + '"' + A("filter", "main", " data-input=\"1\"") + "></label></div>" +
-      '<div style="border-bottom:1px solid var(--pm-line);margin-bottom:6px"></div>';
+      '<label class="pm-search" style="max-width:23.75rem">' + ic("search", 15) + '<input type="search" aria-label="Filter by brand, topic, prompt or keyword" placeholder="Filter by brand, topic, prompt or keyword..." value="' + e(q) + '"' + A("filter", "main", " data-input=\"1\"") + "></label></div>" +
+      '<div style="border-bottom:1px solid var(--pm-line);margin-bottom:.375rem"></div>';
     if (u.tab === "topics") {
-      h += '<h2 class="pm-grp lead" style="margin-top:16px">Coverage map</h2><div class="pm-cmap" role="table" aria-label="Topic coverage map"><div class="pm-cmap-k"><span><i class="g"></i>Positive</span><span><i class="n"></i>Neutral</span><span><i class="r"></i>Negative</span><span><i class="x"></i>Not mentioned</span></div>' +
+      h += '<h2 class="pm-grp lead" style="margin-top:1rem">Coverage map</h2><div class="pm-cmap" role="table" aria-label="Topic coverage map"><div class="pm-cmap-k"><span><i class="g"></i>Positive</span><span><i class="n"></i>Neutral</span><span><i class="r"></i>Negative</span><span><i class="x"></i>Not mentioned</span></div>' +
         r.coverage.map(function (c) {
           var t = c.total || 1;
           function seg(k, n) { return n ? '<i class="' + k + '" style="width:' + (n / t * 100).toFixed(1) + '%" title="' + n + '"></i>' : ""; }
@@ -211,7 +211,7 @@
       });
     } else {
       var ps = r.prompts.filter(function (p) { return matchesFilter(q, p.q + " " + p.keywords + " " + p.positioning.map(function (x) { return x.name; }).join(" ")); });
-      h += '<h2 class="pm-grp lead" style="margin-top:16px">All prompts <small>(' + ps.length + ")</small></h2>" + (ps.length ? ps.map(function (p) { return pcard(p, true); }).join("") : '<div class="pm-empty">No prompts match.</div>');
+      h += '<h2 class="pm-grp lead" style="margin-top:1rem">All prompts <small>(' + ps.length + ")</small></h2>" + (ps.length ? ps.map(function (p) { return pcard(p, true); }).join("") : '<div class="pm-empty">No prompts match.</div>');
     }
     return '<div class="pm-page">' + h + "</div>";
   }
@@ -228,9 +228,9 @@
       '<span class="pm-chip">Visibility rank (#' + t.visibilityRank + ")</span>" +
       '<span class="pm-chip blue">' + ic("eye", 13) + "Visible in (" + t.visibleIn + ")</span>" +
       '<span class="pm-chip bad">' + ic("alert", 13) + "Invisible in (" + t.invisibleIn + ")</span></div>" +
-      '<div class="pm-hd" style="margin-top:20px"><div class="pm-eyebrow" style="margin:0">Insight</div><div class="pm-chips">' + (t.group === "trailing" ? '<span class="pm-chip warn">' + ic("alert", 13) + "Gap</span>" : "") +
+      '<div class="pm-hd" style="margin-top:1.25rem"><div class="pm-eyebrow" style="margin:0">Insight</div><div class="pm-chips">' + (t.group === "trailing" ? '<span class="pm-chip warn">' + ic("alert", 13) + "Gap</span>" : "") +
       (t.actionsN ? '<button type="button" class="pm-chip"' + A("nav", "actions") + ">" + ic("list", 13) + "Actions (" + t.actionsN + ")</button>" : "") + "</div></div>" +
-      '<p style="margin:0 0 20px;color:var(--pm-mute)">' + e(t.insight) + "</p>" +
+      '<p style="margin:0 0 1.25rem;color:var(--pm-mute)">' + e(t.insight) + "</p>" +
       '<div class="pm-eyebrow">How often brands show up in prompts</div><div class="pm-heat"><div class="pm-heat-top"><span class="pm-key"><i class="pm-cell none" style="display:inline-block"></i> Not mentioned</span><span class="pm-key">Worse ' +
       ["r2", "r1", "n", "g1", "g2"].map(function (c) { return '<i class="pm-cell ' + c + '" style="display:inline-block"></i>'; }).join("") + " Better</span></div>" +
       '<div class="pm-hrow hd"><div>Brand</div><div>Influence per prompt</div><div class="r">Mentions</div><div class="r">Coverage</div></div>' +
@@ -240,7 +240,7 @@
           return '<button type="button" class="pm-cell ' + cellClass(c.score) + '" data-tip="' + e(tip) + '" aria-label="' + e(g.name + ": " + tip) + '"' + A("prompt", c.pid) + "></button>";
         }).join("") + '</div><div class="r">' + g.mentions + '</div><div class="r">' + g.coverage + "%</div></div>";
       }).join("") + "</div>" +
-      '<div class="pm-hd" style="margin-top:24px"><div class="pm-eyebrow" style="margin:0">Prompts (' + ps.length + ')</div><select class="pm-select" aria-label="Sort prompts"' + A("psort", "") + '><option value="low"' + (u.pSort === "low" ? " selected" : "") + '>Perception low → high</option><option value="high"' + (u.pSort === "high" ? " selected" : "") + ">Perception high → low</option></select></div>" +
+      '<div class="pm-hd" style="margin-top:1.5rem"><div class="pm-eyebrow" style="margin:0">Prompts (' + ps.length + ')</div><select class="pm-select" aria-label="Sort prompts"' + A("psort", "") + '><option value="low"' + (u.pSort === "low" ? " selected" : "") + '>Perception low → high</option><option value="high"' + (u.pSort === "high" ? " selected" : "") + ">Perception high → low</option></select></div>" +
       ps.map(function (p) { return pcard(p, true); }).join("");
     return '<div class="pm-page">' + h + "</div>";
   }
@@ -256,7 +256,7 @@
       return s;
     }
     var left = "<h1>" + e(p.q) + '</h1><div class="pm-kw"><b>KEYWORDS</b>' + e(p.keywords) + '</div><div class="pm-chips">' + p.tags.map(function (t) { return '<span class="pm-chip">' + e(t) + "</span>"; }).join("") + "</div>" +
-      '<div class="pm-ans"><div class="pm-kw" style="font-size:14px">Answer-Engine Response <span class="pm-chip" style="margin-left:6px">Simulated</span></div><h3>' + e(tp.name) + ": what buyers are told</h3>" + paras.map(function (x) { return "<p>" + boldBrands(x) + "</p>"; }).join("") + "</div>";
+      '<div class="pm-ans"><div class="pm-kw" style="font-size:.875rem">Answer-Engine Response <span class="pm-chip" style="margin-left:.375rem">Simulated</span></div><h3>' + e(tp.name) + ": what buyers are told</h3>" + paras.map(function (x) { return "<p>" + boldBrands(x) + "</p>"; }).join("") + "</div>";
     var others = p.consideredItems || [], shownCons = others.slice(0, 8);
     var consider = others.length ? '<div class="pm-panel-h pm-cons-h" style="border-top:1px solid var(--pm-line)"><button type="button" class="pm-link"' + A("consopen", "") + ' aria-expanded="' + !!u.consOpen + '">' + ic("chev", 13) + " Considered Sources (" + others.length + ")</button></div>" +
       (u.consOpen ? '<div class="pm-srcs">' + shownCons.map(function (x) { return '<div class="pm-src"><span>' + e(x.title) + "</span> " + (x.own ? '<span class="pm-pill owned">Owned</span>' : "") + '<span class="ln">' + e(x.domain + x.path) + " ↗</span></div>"; }).join("") +
@@ -269,7 +269,7 @@
           '<button type="button" class="pm-iconbtn pm-src-edit" aria-label="Edit ' + e(s.title) + ' (decorative)"' + A("deco", "edit" + s.id, ' data-msg="Opening the page editor is not available in this simulation"') + ">" + ic("edit", 13) + "</button>" +
           '<span class="ln">' + e(s.domain + s.path) + " ↗</span>" + (s.insight ? '<div class="ins">Insight: ' + e(s.insight) + "</div>" : "") + "</div>";
       }).join("") + "</div>" + consider + "</div>";
-    return '<div class="pm-page" style="max-width:1260px"><div class="pm-two"><div>' + left + "</div><div>" + right + "</div></div></div>";
+    return '<div class="pm-page" style="max-width:78.75rem"><div class="pm-two"><div>' + left + "</div><div>" + right + "</div></div></div>";
   }
 
   // ── Sources ──
@@ -295,11 +295,11 @@
       '<span class="pm-fsep" aria-hidden="true"></span><span class="pm-fl">Top domains</span>' + r.topDomains.map(function (d) { var on = u.srcDomain === d.domain; return '<button type="button" class="pm-chip' + (on ? " is-on" : "") + '" aria-pressed="' + on + '"' + A("srcdomain", d.domain) + ">" + e(d.domain) + " (" + d.prompts + ")</button>"; }).join("") + "</div>";
     return '<div class="pm-page"><div class="pm-info">' + ic("info") + "Which web sources are shaping what AI says about your brand, and whether they're helping or hurting.</div>" +
       '<div class="pm-row"><label class="pm-search">' + ic("search", 15) + '<input type="search" aria-label="Filter by domain" placeholder="Filter by domain..." value="' + e(q) + '"' + A("srcfilter", "", ' data-input="1"') + "></label>" +
-      '<label class="pm-row" style="gap:6px;font-size:13px">Sort by: <select class="pm-select" aria-label="Sort sources"' + A("srcsort", "") + ">" + [["priority", "Priority"], ["prompts", "Prompts"], ["domain", "Domain"]].map(function (o) { return '<option value="' + o[0] + '"' + (u.srcSort === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label></div>" +
+      '<label class="pm-row" style="gap:.375rem;font-size:.8125rem">Sort by: <select class="pm-select" aria-label="Sort sources"' + A("srcsort", "") + ">" + [["priority", "Priority"], ["prompts", "Prompts"], ["domain", "Domain"]].map(function (o) { return '<option value="' + o[0] + '"' + (u.srcSort === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label></div>" +
       chips + '<div class="pm-cols"><div><div class="pm-colh good">Sources Boosting You <span>' + gb.length + "</span></div>" + gb.map(function (s) { return card(s, "good"); }).join("") + (gb.length ? "" : '<div class="pm-empty">None</div>') + "</div>" +
       '<div><div class="pm-colh bad">Sources Working Against You <span>' + gh.length + "</span></div>" + gh.map(function (s) { return card(s, "bad"); }).join("") + (gh.length ? "" : '<div class="pm-empty">None</div>') + "</div></div>" +
-      '<div class="pm-row" style="justify-content:space-between;margin-top:20px"><div class="pm-colh" style="margin:0;flex:1">Sources Considered <span>' + gc.length + '</span></div><select class="pm-select" style="margin-left:12px" aria-label="Filter by source type"' + A("srctype", "") + ">" + types.map(function (t) { return '<option value="' + e(t) + '"' + (u.srcType === t ? " selected" : "") + ">" + (t === "all" ? "All" : e(t)) + "</option>"; }).join("") + "</select></div>" +
-      '<div style="margin-top:12px">' + gc.map(function (s) { return card(s, "neutral"); }).join("") + "</div></div>";
+      '<div class="pm-row" style="justify-content:space-between;margin-top:1.25rem"><div class="pm-colh" style="margin:0;flex:1">Sources Considered <span>' + gc.length + '</span></div><select class="pm-select" style="margin-left:.75rem" aria-label="Filter by source type"' + A("srctype", "") + ">" + types.map(function (t) { return '<option value="' + e(t) + '"' + (u.srcType === t ? " selected" : "") + ">" + (t === "all" ? "All" : e(t)) + "</option>"; }).join("") + "</select></div>" +
+      '<div style="margin-top:.75rem">' + gc.map(function (s) { return card(s, "neutral"); }).join("") + "</div></div>";
   }
 
   // ── Actions ──
@@ -378,7 +378,7 @@
         return '<div class="pm-iprompt"><button type="button" class="q"' + A("prompt", p.id) + ">" + e(p.q) + "</button>" + metrics(a, b, rec.improvement) + "</div>";
       }
       h += '<div class="pm-abody"><div class="pm-lab">Pages</div><div class="pm-chips">' + rec.pages.map(function (pg) { return '<span class="pm-chip">' + ic("globe", 13) + e(pg) + "</span>"; }).join("") + "</div>" +
-        '<div class="pm-lab">Why</div><p class="pm-why">' + e(rec.whyText) + '</p><div class="pm-sugg"><div class="pm-lab" style="margin-top:12px">Suggested approach</div><p>' + e(rec.suggestedApproach) + "</p></div>" +
+        '<div class="pm-lab">Why</div><p class="pm-why">' + e(rec.whyText) + '</p><div class="pm-sugg"><div class="pm-lab" style="margin-top:.75rem">Suggested approach</div><p>' + e(rec.suggestedApproach) + "</p></div>" +
         '<div class="pm-lab">Impacted prompts</div>' +
         (neg.length ? '<div class="pm-neginf">Negative Influence (' + neg.length + ")</div>" + neg.map(prow).join("") : "") +
         (rest.length ? '<div class="pm-neginf neu">Other prompts (' + rest.length + ")</div>" + rest.map(prow).join("") : "") +
@@ -401,7 +401,7 @@
       '<div class="pm-eyelab">Overview</div><div class="pm-over"><span>' + r.prompts.length + " prompts run</span><span class=\"sep\"></span><span>" + improved + " improved</span><span class=\"sep\"></span><span>" + sentN + "/" + recs.length + " sent to Contentful</span><span class=\"sep\"></span>" + metrics(avgB, avgA, avgA - avgB) + "</div>" +
       '<div class="pm-tabs" role="tablist">' + [["all", "All"], ["qw", "Quick Wins (" + qw + ")"], ["st", "Strategic (" + st + ")"]].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (u.actTab === t[0]) + '" class="pm-tab' + (u.actTab === t[0] ? " is-on" : "") + '"' + A("acttab", t[0]) + ">" + e(t[1]) + "</button>"; }).join("") + "</div>" +
       '<div class="pm-row"><label class="pm-search">' + ic("search", 15) + '<input type="search" aria-label="Filter actions" placeholder="Filter..." value="' + e(u.actFilter) + '"' + A("actfilter", "", ' data-input="1"') + "></label>" +
-      '<label class="pm-row" style="gap:6px;font-size:13px;white-space:nowrap">Sort by: <select class="pm-select" aria-label="Sort actions"' + A("actsort", "") + '><option value="impact"' + (u.actSort === "impact" ? " selected" : "") + '>Simulated Impact</option><option value="effort"' + (u.actSort === "effort" ? " selected" : "") + ">Effort</option></select></label></div>";
+      '<label class="pm-row" style="gap:.375rem;font-size:.8125rem;white-space:nowrap">Sort by: <select class="pm-select" aria-label="Sort actions"' + A("actsort", "") + '><option value="impact"' + (u.actSort === "impact" ? " selected" : "") + '>Simulated Impact</option><option value="effort"' + (u.actSort === "effort" ? " selected" : "") + ">Effort</option></select></label></div>";
     GROUPS.forEach(function (g) {
       var items = list.filter(function (x) { return x.group === g[0]; });
       if (!items.length) return;
@@ -428,7 +428,7 @@
   var lastKey = "";
   function render() {
     var r = rep();
-    if (!r) { root.innerHTML = '<div class="pm-main" style="margin:10px"><div class="pm-page">Loading simulated report…</div></div>'; return; }
+    if (!r) { root.innerHTML = '<div class="pm-main" style="margin:.625rem"><div class="pm-page">Loading simulated report…</div></div>'; return; }
     var u = ui();
     if (u.route === "topic" && !topicById(u.topicId)) u.route = "topics";
     if (u.route === "prompt" && !promptById(u.promptId)) u.route = "topics";

@@ -421,7 +421,7 @@
         ${priceHtml}
         <div class="curation-card-footer">
           ${product.ProductCategory ? `<span class="curation-product-category">${escapeHtml(product.ProductCategory)}</span>` : ''}
-          ${product.ProductFamily ? `<span class="curation-product-category" style="margin-left:4px">${escapeHtml(product.ProductFamily)}</span>` : ''}
+          ${product.ProductFamily ? `<span class="curation-product-category" style="margin-left:0.25rem">${escapeHtml(product.ProductFamily)}</span>` : ''}
         </div>
         <button class="curation-add-cart-btn" data-product="${escapeHtml(product.ProductName || '')}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 01-8 0"/></svg>
@@ -552,7 +552,7 @@
 
       var imgHtml = p.ImageURL
         ? '<img src="' + escapeHtml(proxyImg(p.ImageURL)) + '" alt="' + escapeHtml(p.ProductName || '') + '" loading="lazy">'
-        : '<div class="img-fallback" style="display:flex;min-height:200px">' +
+        : '<div class="img-fallback" style="display:flex;min-height:12.5rem">' +
             '<span class="img-fallback-icon">' + catIcon + '</span>' +
             '<span class="img-fallback-letter">' + escapeHtml(initial) + '</span>' +
           '</div>';
@@ -717,7 +717,7 @@
         bCard.className = 'curation-bundle-item';
         var bImgHtml = item.ImageURL
           ? '<img src="' + escapeHtml(proxyImg(item.ImageURL)) + '" alt="' + escapeHtml(item.ProductName || '') + '" loading="lazy">'
-          : '<div class="img-fallback" style="display:flex;width:100px;height:100px;border-radius:8px"><span class="img-fallback-icon">' + curationCategoryIcon(item.ProductCategory) + '</span></div>';
+          : '<div class="img-fallback" style="display:flex;width:6.25rem;height:6.25rem;border-radius:8px"><span class="img-fallback-icon">' + curationCategoryIcon(item.ProductCategory) + '</span></div>';
         bCard.innerHTML = bImgHtml + '<p class="curation-bundle-name">' + escapeHtml(item.ProductName || '') + '</p>';
 
         // Click bundle item to search for that product (deterministic-safe).
@@ -2535,7 +2535,7 @@
           '<div class="curation-header">' +
             '<div class="curation-ai-badge"><span class="curation-ai-icon">🛒</span> Cart</div>' +
           '</div>' +
-          '<p class="curation-text" style="text-align:center;padding:24px">Your cart is empty. Add some items first!</p>' +
+          '<p class="curation-text" style="text-align:center;padding:1.5rem">Your cart is empty. Add some items first!</p>' +
           '<div class="curation-options">' +
             '<button class="curation-option-btn" onclick="window.dispatchEvent(new CustomEvent(\'webcuration:option\',{detail:{name:\'Show me popular products\'}}))">Show me popular products</button>' +
           '</div>' +
@@ -2672,7 +2672,7 @@
         '<div class="agent-shipping-row">' + escapeHtml(_agentShippingData.address) + '</div>' +
         '<div class="agent-shipping-row">' + escapeHtml(_agentShippingData.city + ', ' + _agentShippingData.state + ' ' + _agentShippingData.zip) + '</div>' +
         '<div class="agent-shipping-row">' + escapeHtml(_agentShippingData.email) + '</div>' +
-        '<div class="agent-shipping-row" style="margin-top:8px;color:#10b981;font-weight:600">🚚 Free Shipping · Arrives in 3-5 business days</div>' +
+        '<div class="agent-shipping-row" style="margin-top:0.5rem;color:#10b981;font-weight:600">🚚 Free Shipping · Arrives in 3-5 business days</div>' +
       '</div>' +
       '<div class="agent-payment-card">' +
         '<div class="agent-payment-visual">' +
@@ -2775,7 +2775,7 @@
       '</div>' +
       '<div class="agent-confirmation">' +
         '<div class="agent-conf-icon">✓</div>' +
-        '<h3 style="margin:0 0 4px">Order Placed!</h3>' +
+        '<h3 style="margin:0 0 0.25rem">Order Placed!</h3>' +
         '<p class="agent-conf-order-num">Order: <strong>' + orderNum + '</strong></p>' +
         '<div class="agent-conf-details">' +
           '<p><strong>Items:</strong> ' + itemsList + '</p>' +
@@ -2786,7 +2786,7 @@
             : '<p><strong>Ships to:</strong> ' + escapeHtml(_agentShippingData.name || cocoPersonaName()) + ', ' +
                 escapeHtml(_agentShippingData.city || (GEN_BRAND ? '' : 'Fort Worth')) + ', ' +
                 escapeHtml(_agentShippingData.state || (GEN_BRAND ? '' : 'TX')) + '</p>') +
-          '<p style="color:#10b981;font-weight:600;margin-top:8px">📧 Confirmation sent to ' + escapeHtml(_agentShippingData.email || cocoPersonaEmail()) + '</p>' +
+          '<p style="color:#10b981;font-weight:600;margin-top:0.5rem">📧 Confirmation sent to ' + escapeHtml(_agentShippingData.email || cocoPersonaEmail()) + '</p>' +
         '</div>' +
       '</div>' +
       '<div class="curation-options">' +

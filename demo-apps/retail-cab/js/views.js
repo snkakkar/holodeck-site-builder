@@ -525,16 +525,16 @@
 
     // Rating
     var rating = productRating(name);
-    var ratingHtml = '<div class="product-rating" style="margin-bottom:16px">' +
+    var ratingHtml = '<div class="product-rating" style="margin-bottom:1rem">' +
       '<span class="product-rating-stars" style="font-size:1rem">' + renderStars(rating.stars) + '</span>' +
       '<span class="product-rating-count" style="font-size:0.85rem"> ' + rating.stars + ' (' + rating.count + ' reviews)</span>' +
       '</div>';
 
     var imageHtml = image
       ? '<img class="quickview-img" src="' + escapeHtml(image) + '" alt="' + escapeHtml(name) + '" loading="lazy">'
-      : '<div class="img-fallback" style="display:flex;width:100%;min-height:400px">' +
-          '<span class="img-fallback-icon" style="font-size:64px">' + categoryIcon(category) + '</span>' +
-          '<span class="img-fallback-letter" style="font-size:48px">' + escapeHtml(productInitial(name)) + '</span>' +
+      : '<div class="img-fallback" style="display:flex;width:100%;min-height:25rem">' +
+          '<span class="img-fallback-icon" style="font-size:4rem">' + categoryIcon(category) + '</span>' +
+          '<span class="img-fallback-letter" style="font-size:3rem">' + escapeHtml(productInitial(name)) + '</span>' +
         '</div>';
 
     var wishlisted = isWishlisted(name);
@@ -1033,10 +1033,10 @@
       '    <h2 class="section-heading">' + featuredHeading + '</h2>' +
       '    <p class="section-subtitle">' + featuredSubtitle + '</p>' +
       '    <div class="product-grid" id="featured-grid" data-cx-slot="featured-grid">' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
       '    </div>' +
       '  </div>' +
       '</section>' +
@@ -1045,9 +1045,9 @@
       '    <h2 class="section-heading">' + escapeHtml(SIGNATURE_FEATURE) + '</h2>' +
       '    <p class="section-subtitle">' + escapeHtml(_copy.lookSubtitle || 'Curated pairings across our collections — mix, layer, and make it yours.') + '</p>' +
       '    <div class="look-mosaic" id="look-mosaic">' +
-      '      <div class="curation-loading" style="height:300px"></div>' +
-      '      <div class="curation-loading" style="height:300px"></div>' +
-      '      <div class="curation-loading" style="height:300px"></div>' +
+      '      <div class="curation-loading" style="height:18.75rem"></div>' +
+      '      <div class="curation-loading" style="height:18.75rem"></div>' +
+      '      <div class="curation-loading" style="height:18.75rem"></div>' +
       '    </div>' +
       '  </div>' +
       '</section>' +
@@ -1291,10 +1291,10 @@
     // If cart is empty, redirect home
     if (cart.length === 0) {
       root.innerHTML =
-        '<section class="checkout-page"><div class="container" style="text-align:center;padding:80px 20px">' +
-          '<div style="font-size:3rem;margin-bottom:16px">🛒</div>' +
+        '<section class="checkout-page"><div class="container" style="text-align:center;padding:5rem 1.25rem">' +
+          '<div style="font-size:3rem;margin-bottom:1rem">🛒</div>' +
           '<h2>Your cart is empty</h2>' +
-          '<p style="color:#6b7280;margin:8px 0 24px">Add some items before checking out.</p>' +
+          '<p style="color:#6b7280;margin:0.5rem 0 1.5rem">Add some items before checking out.</p>' +
           '<a href="/" class="checkout-continue-btn">Start Shopping</a>' +
         '</div></section>';
       return;
@@ -1696,7 +1696,7 @@
             buildSteps(3) +
             '<div class="checkout-confirmation">' +
               '<div class="checkout-success-icon">✓</div>' +
-              '<h2 style="margin:0 0 8px">Order Confirmed!</h2>' +
+              '<h2 style="margin:0 0 0.5rem">Order Confirmed!</h2>' +
               '<p class="checkout-order-number">Order Number: <span>' + orderNum + '</span></p>' +
               '<div class="checkout-conf-summary">' +
                 itemsHtml +
@@ -1972,9 +1972,9 @@
       '    <h2 class="section-heading">My Closet</h2>' +
       '    <p class="section-subtitle">' + (GEN_BRAND ? 'The products you\'ve collected and love.' : 'The gear you\'ve collected and love.') + '</p>' +
       '    <div class="product-grid" id="profile-box-grid">' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
       '    </div>' +
       '  </div>' +
       '</section>' +
@@ -1994,9 +1994,9 @@
              '<span class="personalized-badge">✨ Based on your ' + (GEN_BRAND ? 'favorites' : 'closet') + '</span></h2>' +
       '    <p class="section-subtitle">' + escapeHtml(_copyCfg.recsSubtitle || 'More pieces we think you\'ll love.') + '</p>' +
       '    <div class="product-grid" id="profile-recs-grid">' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
-      '      <div class="curation-loading" style="height:260px"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
+      '      <div class="curation-loading" style="height:16.25rem"></div>' +
       '    </div>' +
       '  </div>' +
       '</section>';

@@ -555,7 +555,7 @@
     }
 
     // Browse categories
-    html += '<div class="search-chips" style="margin-top:16px">';
+    html += '<div class="search-chips" style="margin-top:1rem">';
     browseCategories(4).forEach(function (cat) {
       var icon = window.SiteSearch.getCategoryIcon(cat);
       html += '<button class="search-chip" data-query="' + escapeHtml(cat) + '">' + icon + ' Browse ' + escapeHtml(cat) + '</button>';
