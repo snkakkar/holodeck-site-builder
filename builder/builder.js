@@ -1653,7 +1653,7 @@
   // a same-set rebuild just calls CX.setLayers (idempotent, no new listeners).
   const CX_LAYER_DEFS = [
     { id: "content", q: "cxContent", global: "HOLO_CX_CONTENT", short: "content", label: "Contentful + Slack",
-      add: "Add Contentful layer", tabs: [{ id: "contentful", label: "Content" }, { id: "slack", label: "Slack" }] },
+      add: "Add Contentful layer", tabs: [{ id: "contentful", label: "Contentful" }, { id: "slack", label: "Slack" }] },
     { id: "aeo", q: "cxAeo", global: "HOLO_CX_AEO", short: "AEO report", label: "Palmata AEO report",
       add: "Add AEO report", tabs: [{ id: "palmata", label: "AEO report" }] },
   ];
@@ -1819,9 +1819,40 @@
         b.setAttribute("aria-selected", on ? "true" : "false");
       });
     }
+    // "Edit in Contentful" bar attached to the storefront preview (content
+    // layer only). Switches to the Contentful tab, waits for the layers iframe
+    // to be ready, then opens the chosen entry in the editor.
+    function openEditFromStorefront(target) {
+      showTab("contentful");
+      let tries = 0;
+      (function attempt() {
+        const w = layersFrame && layersFrame.contentWindow;
+        let ok = false;
+        try { ok = !!(w && w.CX && w.CX.openEditor && w.CX.state && w.CX.state.ready); } catch (_) {}
+        if (ok) { try { w.CX.openEditor(target, null); } catch (_) {} return; }
+        if (++tries < 75) setTimeout(attempt, 200);
+      })();
+    }
+    function paintEditBar() {
+      if (!pWrap) return;
+      if (pWrap._cxEditBar) { pWrap._cxEditBar.remove(); pWrap._cxEditBar = null; }
+      if (!cxLayerPresent((s.cxLayers || {}).content)) return;
+      const sel = el("select", { class: "bx-cx-editpick", "aria-label": "Entry to edit in Contentful" });
+      [["hero", "Hero banner"], ["promo", "Promo banner"], ["collection", "Featured collection"], ["nav-0", "Nav item"], ["home", "Home page"]]
+        .forEach(function (t) { sel.appendChild(el("option", { value: t[0], text: t[1] })); });
+      const go = btn("✎ Edit in Contentful", "bx-btn-primary bx-cx-editbtn", function () { openEditFromStorefront(sel.value); });
+      go.setAttribute("aria-label", "Edit in Contentful");
+      const bar = el("div", { class: "bx-cx-editbar" }, [
+        el("span", { class: "bx-simple-hint", text: "Edit this storefront's content in simulated Contentful; changes show here." }),
+        el("span", { class: "bx-cx-editctl" }, [sel, go]),
+      ]);
+      pWrap._cxEditBar = bar;
+      pWrap.insertBefore(bar, pWrap.querySelector(".bx-app-preview-frame"));
+    }
     function paint() {
       if (!host.isConnected) { if (cxPaint === paint) cxPaint = null; return; }
       host.innerHTML = "";
+      paintEditBar();
       const tabs = builtTabs();
       if (!tabs.some(function (t) { return t.id === cxActiveTab; })) cxActiveTab = "storefront";
       if (pWrap && tabs.length > 1) {

@@ -23,7 +23,8 @@
   // Opened straight from disk (double-clicking the exported index.html):
   // browsers refuse history.pushState to a new file path, so route in the URL
   // hash instead ("index.html#/boots"). Served over http(s) nothing changes.
-  var FILE_MODE = window.location.protocol === 'file:';
+  // 'about:' = embedded as an inline (srcdoc) frame, e.g. the exported layers page.
+  var FILE_MODE = window.location.protocol === 'file:' || window.location.protocol === 'about:';
 
   // Current route path + query string, from the hash in FILE_MODE or the real
   // URL otherwise. Always root-style ("/boots", "?q=hat").

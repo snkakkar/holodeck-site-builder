@@ -623,10 +623,10 @@
 
     attachFrame(o.frame || (opts0.mode === "standalone" ? "sf-frame" : null));
     if (!frameEl) { state.ready = true; refresh(); return Promise.resolve(); }
-    if (opts0.mode === "standalone" && !frameEl.getAttribute("src")) frameEl.src = storefrontSrc();
+    if (opts0.mode === "standalone" && !frameEl.getAttribute("src") && !frameEl.hasAttribute("srcdoc")) frameEl.src = storefrontSrc();
     refresh();
     return Promise.all([
-      (holoToken || opts0.mode !== "standalone") ? Promise.resolve([]) : fetch("../retail-cab/js/products.json").then(function (r) { return r.json(); }).catch(function () { return []; }),
+      (holoToken || opts0.mode !== "standalone" || o.exported) ? Promise.resolve([]) : fetch("../retail-cab/js/products.json").then(function (r) { return r.json(); }).catch(function () { return []; }),
       waitForStorefront()
     ]).then(function (res) {
       return Promise.resolve(res[1].__HOLO_BRAND_READY).then(function () {

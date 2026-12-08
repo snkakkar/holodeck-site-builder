@@ -110,10 +110,51 @@ test("ZIP variations list the right files", async () => {
   assert.ok(!/"content"\s*:/.test(cfgOf(none.files)) && !/"content"\s*:/.test(cfgOf(aeo.files)));
   assert.ok(/"content"\s*:/.test(cfgOf(content.files)) && /"content"\s*:/.test(cfgOf(both.files)));
   // layers off: identical file list to the storefront-only build
-  assert.equal(JSON.stringify(names(aeo.files).filter((n) => n !== "AEO_REPORT.html")), JSON.stringify(names(none.files)));
+  assert.equal(JSON.stringify(names(aeo.files).filter((n) => n !== "AEO_REPORT.html" && !/apps\/retailCab\/(layers\.html|cx\/)/.test(n))), JSON.stringify(names(none.files)));
+  assert.ok(!names(none.files).some((n) => /apps\/retailCab\/(layers\.html|cx\/)/.test(n)));
   const hub = (r) => r.files.find((f) => /^holodeck-[^/]+\/index\.html$/.test(f.path)).content;
   assert.ok(!hub(none).includes("AEO_REPORT.html") && hub(both).includes("AEO_REPORT.html"));
   const doc = (r, n) => r.files.find((f) => f.path.endsWith("/" + n)).content;
   assert.ok(!doc(none, "README.md").includes("Optional layers") && doc(both, "README.md").includes("Optional layers"));
   assert.ok(!doc(none, "HOW_TO_RUN.md").includes("AEO_REPORT") && doc(both, "HOW_TO_RUN.md").includes("AEO_REPORT"));
+});
+
+test("ZIP ships the full layers app (tabs + Edit in Contentful) when a layer is present, no server needed", async () => {
+  const both = await payloadFor(["content", "aeo"]);
+  const onlyAeo = await payloadFor(["aeo"]);
+  const get = (r, n) => r.files.find((f) => f.path.replace(/^holodeck-[^/]+\//, "") === n);
+  const A = "apps/retailCab/";
+  for (const n of ["cx-core.js", "contentful-ui.js", "slack-ui.js", "palmata-ui.js", "palmata-bridge.js", "mock-content.js", "tokens.css", "contentful.css"]) assert.ok(get(both, A + "cx/" + n), n);
+  const idx = get(both, A + "layers.html").content;
+  // storefront is embedded inline (same-origin on file://), not a separate-file iframe
+  assert.ok(idx.includes("getElementById('sf-frame').srcdoc ="));
+  assert.ok(!/storefrontSrc/.test(idx) && !/\.\.\/retail-cab/.test(idx));
+  assert.ok(idx.includes('href="cx/tokens.css"') && !idx.includes("../../builder"));
+  for (const s of ["contentful-ui.js", "slack-ui.js", "palmata-ui.js", "palmata-bridge.js"]) assert.ok(idx.includes('src="cx/' + s + '"'), s);
+  assert.ok(!/demo-western|aeo-sample|aeo-standalone/.test(idx.replace(/<script>window\.CX_LAYER_DATA[^\n]*/, "")));
+  const m = idx.match(/<script>window\.CX_LAYER_DATA = (.*?);<\/script>/s);
+  const d = JSON.parse(m[1]);
+  assert.ok(d.content && d.aeo);
+  assert.ok(!/gcs:|X-Goog|Signature=/.test(m[1]));
+  // embedded storefront html must not be able to close the host script
+  const emb = idx.slice(idx.indexOf("srcdoc ="));
+  assert.ok(!/<\/script/i.test(emb.slice(0, emb.indexOf("var d = window.CX_LAYER_DATA"))));
+  // aeo only: no contentful/slack scripts
+  const ia = get(onlyAeo, A + "layers.html").content;
+  assert.ok(!ia.includes('src="cx/contentful-ui.js"') && ia.includes('src="cx/palmata-ui.js"') && !ia.includes('src="cx/palmata-bridge.js"'));
+  // hub + docs: no server wording
+  const hub = both.files.find((f) => /^holodeck-[^/]+\/index\.html$/.test(f.path)).content;
+  assert.ok(hub.includes('href="apps/retailCab/layers.html"') && hub.includes("Contentful + Slack + Palmata (edit the storefront)"));
+  const doc = (n) => both.files.find((f) => f.path.endsWith("/" + n)).content;
+  assert.ok(doc("HOW_TO_RUN.md").includes("layers.html") && doc("README.md").includes("layers.html"));
+  assert.ok(!/needs? (a )?(local )?server|need the Terminal route/i.test(doc("README.md") + doc("HOW_TO_RUN.md").split("## Why")[0]));
+});
+
+test("layers app failure never fails the export", async () => {
+  const { win, ctx } = loadZip();
+  const real = ctx.fetch;
+  ctx.fetch = async (src) => /cx-layers-preview\/slack-ui\.js/.test(src) ? { ok: false, status: 404 } : real(src);
+  const files = (await win.HOLO_ZIP.buildDemoZipPayload(stateWith(["content", "aeo"], win))).files;
+  assert.ok(!files.some((f) => /retailCab\/(layers\.html|cx\/)/.test(f.path)));
+  assert.ok(files.some((f) => /apps\/retailCab\/index\.html$/.test(f.path)));
 });

@@ -178,6 +178,11 @@
 .bx-cx-tab { appearance: none; background: transparent; border: 0; border-bottom: .125rem solid transparent; padding: .5rem .875rem; font: inherit; font-weight: 600; font-size: .875rem; color: var(--hx-ink-2); cursor: pointer; }
 .bx-cx-tab:hover { color: var(--hx-ink); }
 .bx-cx-tab.is-active { color: var(--hx-ink); border-bottom-color: var(--hx-accent); }
+.bx-cx-editbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; padding: .5rem .75rem; border: 1px solid var(--hx-line); border-radius: var(--hx-r-3); background: var(--hx-bg-2); }
+.bx-cx-editbar .bx-simple-hint { margin: 0; flex: 1 1 14rem; }
+.bx-cx-editctl { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.bx-cx-editpick { height: 2.25rem; border: 1px solid var(--hx-line-strong); background: var(--hx-surface); color: var(--hx-ink); border-radius: var(--hx-r-3); font: inherit; font-size: .875rem; padding: 0 .5rem; max-width: 100%; }
+.bx-preview-wrap:fullscreen .bx-cx-editbar, .bx-preview-wrap.is-overlay .bx-cx-editbar { display: none; }
 .bx-cx-layer { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .bx-cx-layer-name { font-weight: 600; font-size: .875rem; color: var(--hx-ink); min-width: 9.5rem; }
 .bx-cx-status, .bx-cx-notice, .bx-cx-simnote { margin: 0; color: var(--hx-ink-2); }

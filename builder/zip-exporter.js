@@ -115,6 +115,21 @@
     ];
   }
 
+  // Support files of the full interactive layers page. The page itself is
+  // <root>apps/retailCab/layers.html (next to the storefront's index.html so every
+  // relative URL in the embedded storefront resolves exactly as it does there);
+  // these live in <root>apps/retailCab/cx/. Which scripts load is decided per
+  // export from the layers present (see generateLayersPageHtml); demo-* /
+  // aeo-sample / aeo-standalone are demo-mode/report-only and are not shipped.
+  function cxLayersSourceFiles() {
+    const d = CX_PREVIEW_DIR;
+    return ["index.html", "cx-core.js", "mock-content.js", "contentful-seed.js", "contentful-ui.js",
+      "slack-ui.js", "palmata-ui.js", "palmata-bridge.js", "aeo-core.js",
+      "contentful.css", "slack.css", "palmata.css", "cx-shell.css", "preview.css"]
+      .map(function (n) { return { src: d + n, dest: n }; })
+      .concat([{ src: "../builder/styles/tokens.css", dest: "tokens.css" }]);
+  }
+
   // ── Demo-app template manifests (R5) ─────────────────────────
   // The opt-in demo apps (clienteling, retailCab) live in /demo-apps.
   // Each is a self-contained static folder. On export we copy every file
@@ -271,17 +286,26 @@
           // AEO report: only with the aeo layer present AND retailCab packaged.
           return packagedIds.indexOf("retailCab") >= 0 ? buildAeoReportFile(state, root) : null;
         }).then(function (reportFile) {
+          // Full interactive layers app (Storefront + Contentful + Slack + Palmata tabs).
+          if (packagedIds.indexOf("retailCab") < 0) return { reportFile: reportFile, layersFiles: null };
+          return buildLayersAppFiles(state, root, payload.files).then(function (lf) { return { reportFile: reportFile, layersFiles: lf }; });
+        }).then(function (r) {
+          const reportFile = r.reportFile, layersFiles = r.layersFiles;
           const layerOpts = {
             aeoReport: !!reportFile,
+            layersApp: !!layersFiles,
+            layersContent: !!layersFiles && !!cxLayerData(state, "content"),
             contentLayer: packagedIds.indexOf("retailCab") >= 0 && !!cxLayerData(state, "content") && !!(state.apps && state.apps.retailCab && state.apps.retailCab.config),
           };
           if (packagedIds.length) {
-            const extra = reportFile ? [{ href: "AEO_REPORT.html", name: "AEO Report", blurb: "Simulated answer-engine visibility report. Illustrative data." }] : [];
+            const extra = layersFiles ? [{ href: "apps/retailCab/layers.html", name: layerOpts.layersContent ? "Contentful + Slack + Palmata (edit the storefront)" : "Palmata AEO (storefront + report)", blurb: "The storefront with the simulated Contentful editor (Edit in Contentful), Slack and Palmata tabs. Opens by double-click. Simulated data." }] : [];
+            if (reportFile) extra.push({ href: "AEO_REPORT.html", name: "AEO Report", blurb: "Simulated answer-engine visibility report. Illustrative data." });
             payload.files.push({ path: root + "index.html", content: generateHubIndexHtml(state, packagedIds, extra) });
             payload.apps = packagedIds;
           }
           if (reportFile) payload.files.push(reportFile);
-          if (layerOpts.aeoReport || layerOpts.contentLayer) {
+          if (layersFiles) layersFiles.forEach(function (f) { payload.files.push(f); });
+          if (layerOpts.aeoReport || layerOpts.layersApp || layerOpts.contentLayer) {
             // Re-render the docs that mention the optional layers.
             payload.files.forEach(function (f) {
               if (f.path === root + "README.md") f.content = generateReadme(state, layerOpts);
@@ -589,6 +613,97 @@
       "</html>",
       "",
     ].join("\n");
+  }
+
+  // Recursively drop gcs: tokens / signed URLs from layer data bound for the export.
+  function cxScrub(v) {
+    if (typeof v === "string") return cxSafeUrl(v);
+    if (Array.isArray(v)) return v.map(cxScrub);
+    if (v && typeof v === "object") {
+      const o = {};
+      Object.keys(v).forEach(function (k) { o[k] = cxScrub(v[k]); });
+      return o;
+    }
+    return v;
+  }
+
+  // Export copy of cx-layers-preview/index.html, a SINGLE page that works by
+  // double-click (file://) with no server. Browsers block a page from reaching
+  // into a separate file loaded in an iframe on file:// (SecurityError), which
+  // the Contentful editor needs to patch the storefront live. So the storefront's
+  // own index.html is embedded as the iframe's srcdoc: it then shares the page's
+  // origin and cx-core can read/patch it. Because this page sits in the same
+  // folder as the storefront, its relative URLs (js/, css/, images/) still resolve.
+  // Returns null if the template drifted.
+  function generateLayersPageHtml(srcHtml, layerData, brandName, storefrontHtml) {
+    const startMarker = "<script>\n  // Layer selection";
+    const cut = String(srcHtml).indexOf(startMarker);
+    if (cut < 0 || srcHtml.indexOf("../../builder/styles/tokens.css") < 0 || !storefrontHtml) return null;
+    const hasC = !!layerData.content, hasA = !!layerData.aeo;
+    const scripts = [];
+    if (hasC) scripts.push("mock-content.js");
+    if (hasC || hasA) scripts.push("contentful-seed.js");
+    if (hasA) scripts.push("aeo-core.js");
+    scripts.push("cx-core.js");
+    if (hasC) scripts.push("contentful-ui.js", "slack-ui.js");
+    if (hasA) scripts.push("palmata-ui.js");
+    if (hasC && hasA) scripts.push("palmata-bridge.js");
+    const head = String(srcHtml).slice(0, cut)
+      .replace("../../builder/styles/tokens.css", "cx/tokens.css")
+      .replace(/href="((?:preview|cx-shell|contentful|palmata|slack)\.css)"/g, 'href="cx/$1"')
+      .replace(/<title>[^<]*<\/title>/, "<title>" + escapeHtml((brandName ? brandName + " — " : "") + "Storefront + Contentful + Slack + Palmata (simulated)") + "</title>")
+      .replace("the default storefront", escapeHtml(brandName || "your storefront"));
+    return head + [
+      "<script>window.CX_LAYER_DATA = " + inlineJson(layerData) + ";</script>",
+    ].concat(scripts.map(function (n) { return '<script src="cx/' + n + '"></script>'; })).concat([
+      "<script>",
+      "(function () {",
+      "  // Storefront embedded inline so it is same-origin with this page (works from file://).",
+      "  document.getElementById('sf-frame').srcdoc = " + inlineJson(storefrontHtml) + ";",
+      "  var d = window.CX_LAYER_DATA, l = {};",
+      "  if (d.content) l.content = d.content;",
+      "  if (d.aeo) l.aeo = d.aeo;",
+      "  window.CX.boot({ mode: 'standalone', layers: l, exported: true });",
+      "})();",
+      "</script>",
+      "</body>",
+      "</html>",
+      "",
+    ]).join("\n");
+  }
+
+  // Resolves to [file entries] (page + cx/ support files), or null (layers absent / any failure).
+  // `files` is the already-packaged payload; the storefront html is taken from it.
+  function buildLayersAppFiles(state, root, files) {
+    const content = cxLayerData(state, "content"), aeo = cxLayerData(state, "aeo");
+    if (!content && !aeo) return Promise.resolve(null);
+    if (typeof fetch !== "function") return Promise.resolve(null);
+    const appRoot = root + "apps/retailCab/";
+    const sf = (files || []).filter(function (f) { return f.path === appRoot + "index.html"; })[0];
+    if (!sf || typeof sf.content !== "string") return Promise.resolve(null);
+    const list = cxLayersSourceFiles();
+    return Promise.all(list.map(function (f) {
+      return fetch(f.src, { cache: "no-store", signal: _signal || undefined }).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status + " on " + f.src);
+        return res.text();
+      }).then(function (text) { return { dest: f.dest, text: text }; });
+    })).then(function (got) {
+      const by = {};
+      got.forEach(function (g) { by[g.dest] = g.text; });
+      const layerData = {};
+      if (content) layerData.content = cxScrub(content);
+      if (aeo) layerData.aeo = cxScrub(aeo);
+      const brandName = (_cxExport && _cxExport.brandConfig && _cxExport.brandConfig.brand && _cxExport.brandConfig.brand.name) || (aeo && aeo.brand) || "";
+      const html = generateLayersPageHtml(by["index.html"], layerData, brandName, sf.content);
+      if (!html) throw new Error("layers page template changed");
+      const out = got.filter(function (g) { return g.dest !== "index.html"; })
+        .map(function (g) { return { path: appRoot + "cx/" + g.dest, content: g.text }; });
+      out.push({ path: appRoot + "layers.html", content: html });
+      return out;
+    }).catch(function (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("[holo] Layers app skipped:", err && err.message);
+      return null;
+    });
   }
 
   // Resolves to the AEO_REPORT.html file entry, or null (layer absent / any failure).
@@ -993,9 +1108,10 @@
 
   // "Optional layers" docs; empty (so the README stays byte-identical) when none shipped.
   function optionalLayersSection(o) {
-    if (!o || (!o.aeoReport && !o.contentLayer)) return [];
+    if (!o || (!o.aeoReport && !o.contentLayer && !o.layersApp)) return [];
     const out = ["", "## Optional layers", ""];
     if (o.contentLayer) out.push("- **Content layer** — published content (hero, promo, collection, navigation, product copy, Spanish drafts) is data in `apps/retailCab/js/brand-config.js` under `BrandConfig.content`. Simulated Contentful model.");
+    if (o.layersApp) out.push("- **Layers app** — `apps/retailCab/layers.html` is the storefront with " + (o.layersContent ? "the **Edit in Contentful** editor, Slack and " : "") + "Palmata tabs (all simulated; nothing connects to a real account). Open it by double-click — no server needed.");
     if (o.aeoReport) out.push("- **AEO report** — `AEO_REPORT.html` is a self-contained simulated answer-engine visibility report. Simulated, illustrative data.");
     return out.concat([""]);
   }
@@ -1302,7 +1418,10 @@
       "",
       "Leave Terminal open while you use it. Press Control + C in Terminal to stop.",
       "",
-    ].concat(layerOpts && layerOpts.aeoReport ? [
+    ].concat(layerOpts && layerOpts.layersApp ? [
+      "**Contentful / Slack / Palmata tabs and \"Edit in Contentful\"** are in `apps/retailCab/layers.html` (also a card on the hub). It opens by double-click like everything else — no server needed.",
+      "",
+    ] : []).concat(layerOpts && layerOpts.aeoReport ? [
       "`AEO_REPORT.html` (next to `index.html`) opens by double-click too — no server needed. It shows simulated, illustrative data.",
       "",
     ] : []).concat([
@@ -2325,6 +2444,8 @@
     safeSlug:                safeSlug,
     retailCabTemplateFiles:  retailCabTemplateFiles,
     cxReportSourceFiles:     cxReportSourceFiles,
+    cxLayersSourceFiles:     cxLayersSourceFiles,
+    generateLayersPageHtml:  generateLayersPageHtml,
     buildContentBlock:       buildContentBlock,
     generateAeoReportHtml:   generateAeoReportHtml,
     collectAssetReferences:  collectAssetReferences,
