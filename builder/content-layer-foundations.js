@@ -469,7 +469,7 @@
         jsonMode: true,
         schema: schema(),
         temperature: 0.6,
-        maxOutputTokens: 4096,
+        maxOutputTokens: 8192,
         useCache: !ctx.forceFresh
       }), GEN_TIMEOUT_MS, "Content layer generation").then(function (text) {
         if (aborted(opts)) return record("failed", null, ctx, { _reason: "Cancelled" });

@@ -1940,7 +1940,7 @@
       "      banner.className = \"hd-section-banner\";",
       "      const lbl = sectionLabel(s.sectionId);",
       "      if (lbl) {",
-      "        banner.innerHTML = '<span>Section</span>' + lbl;",
+      "        const sp = document.createElement(\"span\"); sp.textContent = \"Section\"; banner.appendChild(sp); banner.appendChild(document.createTextNode(lbl));",
       "        slideEl.appendChild(banner);",
       "      }",
       "    }",

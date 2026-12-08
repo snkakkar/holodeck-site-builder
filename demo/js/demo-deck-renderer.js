@@ -1333,7 +1333,7 @@
       var out = [];
       var eyebrow = ebrow(s.eyebrow || deriveEyebrow(s));
       if (eyebrow) out.push(el("p", { class: "sf-flow-eyebrow", text: eyebrow }));
-      out.push(el("h2", { class: "sf-flow-headline", html: ttl(s.title || deriveHeadline(s), "Autonomous outreach.") }));
+      out.push(el("h2", { class: "sf-flow-headline", html: escapeHtml(ttl(s.title || deriveHeadline(s), "Autonomous outreach.")) }));
       // Solo (component-only) layout: no steps rail, so the narrative that would
       // have lived in the rail instead becomes an intro paragraph above the
       // full-width screen. Only shown when there's a single screen panel.
@@ -1377,7 +1377,7 @@
       return [
         el("div", { class: "sf-opener" }, [
           el("p", { class: "sf-flow-eyebrow", text: ebrow(cfg.eyebrow || deriveEyebrow(s)) }),
-          el("h2", { class: "sf-flow-headline", html: ttl(cfg.headline || s.title, "The call that runs itself.") }),
+          el("h2", { class: "sf-flow-headline", html: escapeHtml(ttl(cfg.headline || s.title, "The call that runs itself.")) }),
           caller,
           cfg.body ? el("p", { class: "sf-opener-body", html: fitS(cfg.body, 220) }) : null,
           rows.length ? el("div", { class: "sf-opener-scene" }, [
@@ -1395,7 +1395,7 @@
       return [
         el("div", { class: "dd-hero" }, [
           el("p", { class: "dd-eyebrow",  text: ebrow(deriveEyebrow(s)) }),
-          el("h1", { class: "dd-display", html: ttl(deriveHeadline(s), "Demo moment") }),
+          el("h1", { class: "dd-display", html: escapeHtml(ttl(deriveHeadline(s), "Demo moment")) }),
           el("p", { class: "dd-hero-sub", html: deriveSub(s) }),
           poweredBy.length
             ? el("div", { class: "dd-poweredby dd-poweredby-center" }, [
@@ -1420,8 +1420,8 @@
       if (f.currentStatePain)   stats.push({ val: "Today",    label: shortOr(f.currentStatePainShort,  f.currentStatePain,  46) });
       if (f.futureStateVision)  stats.push({ val: "Tomorrow", label: shortOr(f.futureStateVisionShort, f.futureStateVision, 46) });
       const headline = f.transformationThesis
-        ? ttl(f.transformationThesis)
-        : (ttl(s.title) || "From a single moment to a connected future.");
+        ? escapeHtml(ttl(f.transformationThesis))
+        : (escapeHtml(ttl(s.title)) || "From a single moment to a connected future.");
       return twoPanel({
         left: leftQuote({
           tag:   "Strategic foundation",
@@ -1456,7 +1456,7 @@
         ]),
         right: rightCopy({
           eyebrow:  "Before / After",
-          headline: s.title || "From today to a <em>connected</em> future.",
+          headline: (s.title ? escapeHtml(s.title) : null) || "From today to a <em>connected</em> future.",
           sub:      f.transformationThesis || "Identity + AI + agents turn fragmented touches into one experience.",
           chipsLabel: "Powered by Salesforce",
           chips:    poweredBy.slice(0, 6).map(function (p) { return { type: "red", label: p }; }),
@@ -1499,7 +1499,7 @@
       return [
         el("div", { class: "dd-stack-center" }, [
           el("p", { class: "dd-eyebrow", text: "Demo Map" }),
-          el("h2", { class: "dd-display dd-display-mid", html: ttl(s.title) || "End-to-end <em>demo flow</em>" }),
+          el("h2", { class: "dd-display dd-display-mid", html: escapeHtml(ttl(s.title)) || "End-to-end <em>demo flow</em>" }),
         ]),
         el("div", { class: "dd-mapgrid" }, items.map(function (a, i) {
           return el("div", { class: "dd-mapcard" }, [
@@ -1827,7 +1827,7 @@
       return [
         el("div", { class: "dd-stack-center" }, [
           el("p", { class: "dd-eyebrow", text: "Solution Architecture" }),
-          el("h2", { class: "dd-display dd-display-mid", html: ttl(s.title) || "One platform. <em>Every layer.</em>" }),
+          el("h2", { class: "dd-display dd-display-mid", html: escapeHtml(ttl(s.title)) || "One platform. <em>Every layer.</em>" }),
         ]),
         el("div", { class: "dd-arch" }, [
           archTier("Data Sources",    ["Web", "Mobile", "POS", "Email", "Service"], "blue"),
@@ -2046,7 +2046,7 @@
           // RIGHT: copy + icon list
           el("div", { class: "dd-scene-copy" }, [
             el("p", { class: "dd-eyebrow", text: ebrow(deriveEyebrow(s)) }),
-            el("h2", { class: "dd-display dd-display-mid", html: ttl(s.title) || "One visit.<br/>One email." }),
+            el("h2", { class: "dd-display dd-display-mid", html: escapeHtml(ttl(s.title)) || "One visit.<br/>One email." }),
             el("p", { class: "dd-sub",
               text: act.summary || ("A digital receipt becomes the first data point in " + ((persona && persona.name) || "her") + "'s unified profile.") }),
             el("div", { class: "dd-iconlist" }, rows.map(function (r) {
@@ -2203,7 +2203,7 @@
       return [
         el("div", { class: "dd-stack-center" }, [
           el("p", { class: "dd-eyebrow", text: "Business Value" }),
-          el("h2", { class: "dd-display dd-display-mid", html: ttl(s.title) || (customer.name ? "Why <em>" + escapeHtml(customer.name) + "</em> wins." : "Why this matters.") }),
+          el("h2", { class: "dd-display dd-display-mid", html: escapeHtml(ttl(s.title)) || (customer.name ? "Why <em>" + escapeHtml(customer.name) + "</em> wins." : "Why this matters.") }),
           el("p", { class: "dd-sub-center", text: "Higher conversion. Bigger AOV. Lifelong loyalty." }),
         ]),
         el("div", { class: "dd-kpi-grid" }, kpis.map(function (k) {
@@ -2230,7 +2230,7 @@
         }),
         right: el("div", { class: "dd-right" }, [
           el("p", { class: "dd-eyebrow", text: "The Takeaway" }),
-          el("h2", { class: "dd-display dd-display-mid", html: ttl(s.title) || "Three things that <em>compound.</em>" }),
+          el("h2", { class: "dd-display dd-display-mid", html: escapeHtml(ttl(s.title)) || "Three things that <em>compound.</em>" }),
           el("div", { class: "dd-exec-cols" }, [
             execCol("Challenge",    f.businessProblem ? fitS(f.businessProblem, 180) : (f.currentStatePain ? fitS(f.currentStatePain, 180) : "Add a customer challenge in Step 3.")),
             execCol("Future state", f.futureStateVision ? fitS(f.futureStateVision, 180) : "Add the future-state vision in Step 3."),
@@ -2252,7 +2252,7 @@
         }),
         right: el("div", { class: "dd-right" }, [
           el("p", { class: "dd-eyebrow", text: "Roadmap & next steps" }),
-          el("h2", { class: "dd-display dd-display-mid", html: ttl(s.title) || "From <em>today</em> to launch." }),
+          el("h2", { class: "dd-display dd-display-mid", html: escapeHtml(ttl(s.title)) || "From <em>today</em> to launch." }),
           el("ol", { class: "dd-next-list" },
             (SHARED.nextStepsPhases
               ? SHARED.nextStepsPhases()
@@ -2270,7 +2270,7 @@
       return [
         el("div", { class: "dd-hero" }, [
           el("p", { class: "dd-eyebrow",  text: "Slide" }),
-          el("h1", { class: "dd-display", html: ttl(s.title) || "Untitled slide" }),
+          el("h1", { class: "dd-display", html: escapeHtml(ttl(s.title)) || "Untitled slide" }),
           el("p", { class: "dd-hero-sub",
             text: "Pick a specific layout in the Builder so this slide can render with full detail." }),
         ]),
@@ -2516,9 +2516,26 @@
     return c.url || "";
   }
 
+  // Only http(s) and relative paths may reach iframe.src; javascript:/data:/etc. are dropped.
+  function safeCxSrc(u) {
+    const v = String(u || "").trim();
+    if (!v) return "";
+    if (/^(\/(?!\/)|\.\/|\.\.\/)/.test(v)) return v;
+    try {
+      const p = new URL(v);
+      return (p.protocol === "http:" || p.protocol === "https:") ? v : "";
+    } catch (e) { return ""; }
+  }
+  function isAubreyHost(u) {
+    try {
+      const h = new URL(u).hostname.toLowerCase();
+      return h === "aubreydemo.com" || /\.aubreydemo\.com$/.test(h);
+    } catch (e) { return false; }
+  }
+
   function renderCxIframe(c) {
-    const src = cxRuntimeUrl(c);
-    const trusted = /aubreydemo\.com/i.test(src)
+    const src = safeCxSrc(cxRuntimeUrl(c));
+    const trusted = isAubreyHost(src)
       || !!(c && c._builtAppComponent)
       || /^(\/|\.\/|\.\.\/)/.test(String(src || ""));
     const wrap = el("div", { class: "dd-cx-iframe-wrap" });

@@ -72,7 +72,7 @@
     var contextBlock = buildContextBlock(family, cx);
     if (reg && reg.getScreenPrompt) {
       var tpl = reg.getScreenPrompt(family);
-      if (tpl) return String(tpl).replace("<<CONTEXT>>", contextBlock);
+      if (tpl) return String(tpl).replace("<<CONTEXT>>", function () { return contextBlock; });
     }
     return builtinPrompt(family, cx, contextBlock);
   }

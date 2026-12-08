@@ -133,7 +133,7 @@ test("content: generate uses Gemini with safe settings and never rejects", async
   assert.equal(rec.data.translations.length, 1);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].jsonMode, true);
-  assert.equal(calls[0].maxOutputTokens, 4096);
+  assert.equal(calls[0].maxOutputTokens, 8192);
   assert.ok(!/minItems/.test(JSON.stringify(calls[0].schema)));
 
   // Gemini throws -> fallback, no rejection

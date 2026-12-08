@@ -665,3 +665,13 @@ test("buildSnapshot → importConfig round-trips console screen + opener state",
   assert.equal(inOpener.openerSceneLabel, "SCENE · TUE", "H4: openerSceneLabel rehydrated");
   assert.ok(inOpener.openerConfig && inOpener.openerConfig.headline, "H4: nested openerConfig rehydrated");
 });
+
+// ── Prompt templates: "$" sequences in user text stay literal (E1) ──
+test("HOLO_AI_PROMPT.getFullPrompt keeps $& $' $$ in user text literal", () => {
+  const P = win.HOLO_AI_PROMPT;
+  const user = "Price $& then $' and $$5 and <<SCHEMA>>";
+  const out = P.getFullPrompt(user);
+  assert.ok(out.indexOf(user) !== -1, "user text inserted verbatim");
+  assert.equal(P.fill("a <<X>> b", { X: "$&$$" }), "a $&$$ b");
+  assert.equal(P.fill("<<X>> <<Y>>", { X: "<<Y>>", Y: "z" }), "<<Y>> z", "single pass, no re-substitution");
+});

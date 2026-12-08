@@ -11502,6 +11502,10 @@
       }
       // Authenticated: lift legacy/local work, retry any dirty rows, land home.
       onAuthenticated();
+    }).catch(function () {
+      // init() rejected (e.g. network failure during sign-in exchange): show sign-in, not a dead screen.
+      app.view = "login";
+      render();
     });
   }
 

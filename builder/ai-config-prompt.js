@@ -236,13 +236,19 @@ CX components (AubreyDemo):
   // getFullPrompt(inputsText?) — when inputsText is a non-empty
   // string it replaces the SE INPUTS placeholder with real content;
   // otherwise the bracketed placeholder is kept.
+  // Single-pass <<TOKEN>> filler. Function replacer => "$&", "$'", "$$" in user
+  // text are literal, and substituted text is never re-scanned for tokens.
+  function fill(tpl, map) {
+    return String(tpl).replace(/<<([A-Z_]+)>>/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(map, k) ? String(map[k]) : m;
+    });
+  }
+
   function getFullPrompt(inputsText) {
     const inputs = (typeof inputsText === "string" && inputsText.trim())
       ? inputsText.trim()
       : SE_INPUTS_PLACEHOLDER;
-    return PROMPT
-      .replace("<<SE_INPUTS>>", inputs)
-      .replace("<<SCHEMA>>", CONFIG_TEMPLATE);
+    return fill(PROMPT, { SE_INPUTS: inputs, SCHEMA: CONFIG_TEMPLATE });
   }
 
   // ─── Build an SE-inputs block from builder state ──────────────
@@ -449,9 +455,7 @@ CX components (AubreyDemo):
     const block = brief
       ? "── CUSTOMER RESEARCH (verified facts to ground your output) ──\n" + brief + "\n"
       : "";
-    return STORY_PARSE_PROMPT
-      .replace("<<RESEARCH>>", block)
-      .replace("<<SCRIPT>>", String(scriptText || ""));
+    return fill(STORY_PARSE_PROMPT, { RESEARCH: block, SCRIPT: String(scriptText || "") });
   }
 
   // ─── Grounded customer-research prompt (stage-2, call 1) ──────
@@ -497,10 +501,11 @@ CX components (AubreyDemo):
   }
 
   function getResearchPrompt(customerName, scriptText, website) {
-    return RESEARCH_PROMPT
-      .replace("<<CUSTOMER>>", String(customerName || "(unknown — infer from the script)"))
-      .replace("<<WEBSITE>>", String(website || "(none provided)"))
-      .replace("<<SCRIPT>>", researchExcerpt(scriptText));
+    return fill(RESEARCH_PROMPT, {
+      CUSTOMER: String(customerName || "(unknown — infer from the script)"),
+      WEBSITE: String(website || "(none provided)"),
+      SCRIPT: researchExcerpt(scriptText),
+    });
   }
 
   // ─── Brand-analysis prompt (Simple mode "Analyze website") ────
@@ -544,9 +549,10 @@ CX components (AubreyDemo):
 
   // siteInfo (optional): { title, description } read from the live site.
   function getBrandAnalysisPrompt(customerName, website, siteInfo) {
-    let out = BRAND_ANALYSIS_PROMPT
-      .replace("<<CUSTOMER>>", String(customerName || "(unknown)"))
-      .replace("<<WEBSITE>>", String(website || "(none provided)"));
+    let out = fill(BRAND_ANALYSIS_PROMPT, {
+      CUSTOMER: String(customerName || "(unknown)"),
+      WEBSITE: String(website || "(none provided)"),
+    });
     if (siteInfo && (siteInfo.title || siteInfo.description)) {
       if (siteInfo.title) out += "\nSITE TITLE: " + String(siteInfo.title).slice(0, 160);
       if (siteInfo.description) out += "\nSITE DESCRIPTION: " + String(siteInfo.description).slice(0, 400);
@@ -628,9 +634,7 @@ CX components (AubreyDemo):
       p.painPoints ? ("Known pain points: " + p.painPoints) : "",
       p.demoRelevance ? ("Demo relevance: " + p.demoRelevance) : "",
     ].filter(Boolean).join("\n") || "[no persona detail provided]";
-    return PERSONA_COPY_PROMPT
-      .replace("<<PERSONA>>", personaLines)
-      .replace("<<CONTEXT>>", String(context || "[no extra context]"));
+    return fill(PERSONA_COPY_PROMPT, { PERSONA: personaLines, CONTEXT: String(context || "[no extra context]") });
   }
 
   // ─── Agent conversation script ────────────────────────────────
@@ -680,7 +684,7 @@ CX components (AubreyDemo):
   // getAgentChatPrompt(context) — context is a string assembled by the
   // caller from company/industry + persona + story acts + business value.
   function getAgentChatPrompt(context) {
-    return AGENT_CHAT_PROMPT.replace("<<CONTEXT>>", String(context || "[no context provided]"));
+    return fill(AGENT_CHAT_PROMPT, { CONTEXT: String(context || "[no context provided]") });
   }
 
   // Simple-mode "help agent" variant: same {turns:[…]} JSON shape (so the
@@ -721,7 +725,7 @@ CX components (AubreyDemo):
 
   // getHelpAgentChatPrompt(context) — same signature as getAgentChatPrompt.
   function getHelpAgentChatPrompt(context) {
-    return HELP_AGENT_CHAT_PROMPT.replace("<<CONTEXT>>", String(context || "[no context provided]"));
+    return fill(HELP_AGENT_CHAT_PROMPT, { CONTEXT: String(context || "[no context provided]") });
   }
 
   // ─── Script-generation prompt (Step 1 "generate with Gemini") ─
@@ -1058,6 +1062,7 @@ CX components (AubreyDemo):
     CONFIG_TEMPLATE: CONFIG_TEMPLATE,
     EXAMPLE_INPUTS: EXAMPLE_INPUTS,
     PAGE_HELPER: PAGE_HELPER,
+    fill: fill,
     getFullPrompt: getFullPrompt,
     buildInputsBlock: buildInputsBlock,
     STORY_PARSE_PROMPT: STORY_PARSE_PROMPT,

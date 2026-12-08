@@ -430,7 +430,7 @@
         return Object.assign(assemble(fallbackFoundation(appId, cx)), { usedGemini: false });
       }
       status("Generating " + appId + " data for " + cx.customerName + "…", 0.25);
-      return gen.generate({ prompt: prompt, jsonMode: true, useCache: !opts.forceFresh, temperature: 0.4 })
+      return gen.generate({ prompt: prompt, jsonMode: true, useCache: !opts.forceFresh, temperature: 0.4, maxOutputTokens: 16384 })
         .then(function (text) {
           const parsed = parseJson(text);
           if (!parsed) {
