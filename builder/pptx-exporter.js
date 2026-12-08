@@ -26,14 +26,15 @@
 
   // ─── Download entry ────────────────────────────────────────────
   function downloadDeckPptx(state) {
-    const PptxGenJS = global.PptxGenJS;
-    if (typeof PptxGenJS !== "function") {
-      return Promise.reject(new Error("PowerPoint library didn't load (vendor/pptxgen.bundle.js). Reload and try again."));
-    }
     if (!MODEL.buildExportModel) {
       return Promise.reject(new Error("Export model unavailable (export-model.js not loaded)."));
     }
-    return MODEL.buildExportModel(state).then(function (model) {
+    const lib = typeof global.PptxGenJS === "function" || !global.HOLO_LAZY
+      ? Promise.resolve() : global.HOLO_LAZY.load("vendor/pptxgen.bundle.js");
+    return lib.then(function () {
+      if (typeof global.PptxGenJS !== "function") throw new Error("PowerPoint library didn't load (vendor/pptxgen.bundle.js). Reload and try again.");
+      return MODEL.buildExportModel(state);
+    }).then(function (model) {
       const pptx = buildDeck(model);
       return pptx.writeFile({ fileName: "holodeck-" + safeSlug(state) + ".pptx" });
     });

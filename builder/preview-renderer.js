@@ -1230,7 +1230,7 @@
         // and fall back to showing the pathname/text for a bare asset path.
         const isImageUrl = /^(data:|https?:\/\/)/i.test(data.brand.logoPath);
         if (isImageUrl) {
-          const logoImg = el("img", { class: "hp-logo-img", src: data.brand.logoPath, alt: "Customer logo" });
+          const logoImg = el("img", { class: "hp-logo-img", src: data.brand.logoPath, alt: "Customer logo", loading: "lazy", decoding: "async" });
           // Same missing-asset policy as the demo: a broken image hides itself
           // rather than showing the browser's broken-image icon.
           logoImg.addEventListener("error", function () { this.style.display = "none"; });

@@ -142,8 +142,26 @@
   <!-- Native file exporters (PPTX + PDF). Vendored UMD globals (classic
        scripts, self-contained: pptxgen.bundle.js inlines JSZip), then the
        shared normalization layer, then the two format exporters. -->
-  <script defer src="vendor/pptxgen.bundle.js"></script>
-  <script defer src="vendor/jspdf.umd.min.js"></script>
+  <!-- The two vendor bundles (~840KB) are NOT loaded up front: the exporters
+       call HOLO_LAZY.load() on the first export (memoized, one fetch). -->
+  <script>
+  window.HOLO_LAZY = (function () {
+    var cache = {};
+    return {
+      load: function (src) {
+        if (cache[src]) return cache[src];
+        cache[src] = new Promise(function (resolve, reject) {
+          var s = document.createElement('script');
+          s.src = src;
+          s.onload = function () { resolve(); };
+          s.onerror = function () { delete cache[src]; reject(new Error('Could not load ' + src)); };
+          document.head.appendChild(s);
+        });
+        return cache[src];
+      }
+    };
+  })();
+  </script>
   <!-- Demo deck renderer — loaded here so export-model.js can reuse
        HOLO_DEMO.renderScreenFlow to rasterize console screens to screenshots
        at export time. It self-bails (no #demo-wrap on the builder page) but

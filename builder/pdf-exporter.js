@@ -35,14 +35,15 @@
 
   // ─── Download entry ────────────────────────────────────────────
   function downloadDeckPdf(state) {
-    const jsPDF = global.jspdf && global.jspdf.jsPDF;
-    if (typeof jsPDF !== "function") {
-      return Promise.reject(new Error("PDF library didn't load (vendor/jspdf.umd.min.js). Reload and try again."));
-    }
     if (!MODEL.buildExportModel) {
       return Promise.reject(new Error("Export model unavailable (export-model.js not loaded)."));
     }
-    return MODEL.buildExportModel(state).then(function (model) {
+    const has = function () { return !!(global.jspdf && typeof global.jspdf.jsPDF === "function"); };
+    const lib = has() || !global.HOLO_LAZY ? Promise.resolve() : global.HOLO_LAZY.load("vendor/jspdf.umd.min.js");
+    return lib.then(function () {
+      if (!has()) throw new Error("PDF library didn't load (vendor/jspdf.umd.min.js). Reload and try again.");
+      return MODEL.buildExportModel(state);
+    }).then(function (model) {
       const doc = buildDoc(model);
       doc.save("holodeck-" + safeSlug(state) + ".pdf");
     });
