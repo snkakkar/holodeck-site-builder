@@ -1014,7 +1014,8 @@
     layerDefs.forEach(function (l) {
       const on = sim.answers.general[l.answerKey] === "yes" && sim.selected.indexOf("retailCab") !== -1;
       const card = el("button", { class: "bx-simple-card" + (on ? " is-on" : ""), type: "button", "aria-pressed": on ? "true" : "false", "data-exp-id": l.id, "data-layer": "1" }, [
-        el("div", { class: "bx-simple-card-icon", text: l.icon || "•" }),
+        l.logo ? el("div", { class: "bx-simple-card-icon has-logo" }, [el("img", { class: "bx-brand-logo bx-brand-logo-" + l.id, src: l.logo, alt: "" })])
+               : el("div", { class: "bx-simple-card-icon", text: l.icon || "•" }),
         el("div", { class: "bx-simple-card-body" }, [
           el("div", { class: "bx-simple-card-title", text: l.label }),
           el("div", { class: "bx-simple-card-blurb", text: l.blurb || "" }),
@@ -2548,6 +2549,7 @@
     right.innerHTML = "";
 
     // Mark
+    left.appendChild(el("img", { class: "bx-mark-sf", src: "assets/logos/salesforce.png", alt: "Salesforce" }));
     left.appendChild(el("div", { class: "bx-mark" }, [
       el("span", { class: "bx-mark-h", text: "Holodeck" }),
       el("span", { class: "bx-mark-sub", text: "Builder · Salesforce SE Workspace" }),

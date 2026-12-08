@@ -107,12 +107,12 @@
     // write simple.answers.general[answerKey] ("yes" | "no").
     layers: [
       {
-        id: "contentful", answerKey: "cxContent", requires: "retailCab", icon: "📝",
+        id: "contentful", answerKey: "cxContent", requires: "retailCab", icon: "📝", logo: "assets/logos/contentful-mark.png",
         label: "Contentful",
         blurb: "A simulated Contentful editor on top of the storefront so you can show marketers changing the site. Includes a mock Slack org (content bot) that will also be built.",
       },
       {
-        id: "palmata", answerKey: "cxAeo", requires: "retailCab", icon: "🌴",
+        id: "palmata", answerKey: "cxAeo", requires: "retailCab", icon: "🌴", logo: "assets/logos/palmata.png",
         label: "Palmata",
         blurb: "A simulated AI-search visibility report on how the brand shows up in AI answer engines, with recommended fixes. All data is illustrative.",
       },

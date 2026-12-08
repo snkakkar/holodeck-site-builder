@@ -196,6 +196,293 @@ body {
   background-attachment: fixed;
 }
 
+/* ══════════ Ambient "holo stage" backdrop ══════════
+   Perspective grid floor + projector beam + wireframe hologram panels +
+   rising motes. Decorative only: fixed, behind content, never intercepts
+   clicks. Animates transform / opacity / background-position only. */
+:root {
+  --bx-stage-line:  rgba(1, 118, 211, 0.26);
+  --bx-stage-glow:  rgba(27, 150, 255, 0.20);
+  --bx-stage-beam:  rgba(255, 255, 255, 0.70);
+  --bx-stage-panel: rgba(1, 118, 211, 0.30);
+  --bx-stage-mote:  rgba(1, 118, 211, 0.45);
+}
+:root[data-theme="dark"] {
+  --bx-stage-line:  rgba(56, 189, 248, 0.34);
+  --bx-stage-glow:  rgba(27, 150, 255, 0.30);
+  --bx-stage-beam:  rgba(56, 189, 248, 0.20);
+  --bx-stage-panel: rgba(56, 189, 248, 0.38);
+  --bx-stage-mote:  rgba(125, 211, 252, 0.70);
+}
+.bx-bg-stage {
+  position: fixed; inset: 0; z-index: 0;
+  overflow: hidden; pointer-events: none;
+}
+.bx-shell { position: relative; z-index: 1; }
+
+/* Dropdowns: native select arrows sit hard against the right edge and ignore
+   padding. Drop the native chrome and draw our own chevron with breathing room.
+   The image lives in a variable so :hover/:focus background shorthands in
+   styles/*.css can't wipe it (re-asserted below at higher specificity). */
+:root {
+  --bx-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%234a5a6a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.500-4.500'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] {
+  --bx-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%239fb4d0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.500-4.500'/%3E%3C/svg%3E");
+}
+select.bx-select, select.bx-input, select.bx-share-perm,
+select.bx-select:hover, select.bx-select:focus, select.bx-input:hover, select.bx-input:focus {
+  -webkit-appearance: none; appearance: none;
+  background-image: var(--bx-chev);
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 12px 8px;
+}
+select.bx-select, select.bx-input, select.bx-share-perm {
+  padding-right: 40px;
+  text-overflow: ellipsis;
+}
+
+/* ── Extra stage tokens ── */
+:root {
+  --bx-stage-ink:  rgba(1, 118, 211, 0.80);
+  --bx-stage-fill: rgba(1, 118, 211, 0.12);
+  --bx-aur-1: rgba(27, 150, 255, 0.20);
+  --bx-aur-2: rgba(56, 189, 248, 0.16);
+  --bx-aur-3: rgba(139, 92, 246, 0.12);
+  --bx-aur-4: rgba(240, 98, 86, 0.08);
+}
+:root[data-theme="dark"] {
+  --bx-stage-ink:  rgba(125, 211, 252, 0.90);
+  --bx-stage-fill: rgba(56, 189, 248, 0.14);
+  --bx-aur-1: rgba(1, 118, 211, 0.34);
+  --bx-aur-2: rgba(56, 189, 248, 0.16);
+  --bx-aur-3: rgba(124, 58, 237, 0.24);
+  --bx-aur-4: rgba(240, 98, 86, 0.10);
+}
+
+/* Depth layers: eased pointer parallax (--mx/--my set by the inline script). */
+.bx-bg-layer {
+  position: absolute; inset: 0;
+  transform: translate3d(calc(var(--mx, 0) * var(--depth) * 1px), calc(var(--my, 0) * var(--depth) * 1px), 0);
+  will-change: transform;
+}
+.bx-bg-layer.is-far  { --depth: -14; }
+.bx-bg-layer.is-mid  { --depth: -34; }
+.bx-bg-layer.is-near { --depth: -64; }
+
+/* Aurora: huge soft colour pools that drift across the whole canvas. */
+.bx-bg-aurora { position: absolute; border-radius: 50%; width: 62vmax; height: 62vmax; opacity: .9; }
+.bx-bg-aurora.a1 { left: -18vmax; top: -16vmax; background: radial-gradient(closest-side, var(--bx-aur-1), transparent); animation: bxAur1 46s ease-in-out infinite alternate; }
+.bx-bg-aurora.a2 { right: -20vmax; top: 8vh;    background: radial-gradient(closest-side, var(--bx-aur-2), transparent); animation: bxAur2 58s ease-in-out infinite alternate; }
+.bx-bg-aurora.a3 { left: 22vw; bottom: -30vmax;  background: radial-gradient(closest-side, var(--bx-aur-3), transparent); animation: bxAur3 64s ease-in-out infinite alternate; }
+.bx-bg-aurora.a4 { right: 4vw; bottom: -22vmax; width: 44vmax; height: 44vmax; background: radial-gradient(closest-side, var(--bx-aur-4), transparent); animation: bxAur1 52s ease-in-out infinite alternate-reverse; }
+@keyframes bxAur1 { to { transform: translate3d(18vw, 14vh, 0) scale(1.18); } }
+@keyframes bxAur2 { to { transform: translate3d(-22vw, 18vh, 0) scale(.9); } }
+@keyframes bxAur3 { to { transform: translate3d(-16vw, -16vh, 0) scale(1.22); } }
+
+/* Stars: static twinkle across the upper field. */
+.bx-bg-star {
+  position: absolute; width: 2px; height: 2px; border-radius: 50%;
+  background: var(--bx-stage-mote); opacity: .15;
+  animation: bxTwinkle var(--dur) ease-in-out infinite; animation-delay: var(--dl);
+}
+@keyframes bxTwinkle { 50% { opacity: .85; transform: scale(1.8); } }
+
+/* Projector beam: soft cone widening down from top-centre. */
+.bx-bg-beam {
+  position: absolute; left: 50%; top: -10%;
+  width: 120vmax; height: 90vh; margin-left: -60vmax;
+  background: conic-gradient(from 180deg at 50% 0%,
+    transparent 0deg, transparent 158deg,
+    var(--bx-stage-beam) 180deg,
+    transparent 202deg, transparent 360deg);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
+          mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
+  opacity: .7;
+  animation: bxBeam 14s ease-in-out infinite alternate;
+}
+@keyframes bxBeam { from { opacity: .4; transform: scaleX(.94); } to { opacity: .85; transform: scaleX(1.04); } }
+
+/* Floor + ceiling grids: a slow, calm glide (one cell per ~34s). */
+.bx-bg-floor, .bx-bg-ceiling {
+  position: absolute; left: -60%; right: -60%;
+  background-image:
+    linear-gradient(var(--bx-stage-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bx-stage-line) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+.bx-bg-floor {
+  bottom: 0; height: 170%;
+  transform: perspective(600px) rotateX(66deg); transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 55%, #000 100%);
+          mask-image: linear-gradient(180deg, transparent 0%, #000 55%, #000 100%);
+  animation: bxFloor 34s linear infinite;
+}
+.bx-bg-floor::after {              /* horizon glow */
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 30%;
+  background: linear-gradient(180deg, var(--bx-stage-glow), transparent);
+}
+.bx-bg-ceiling {
+  top: 0; height: 120%; opacity: .55;
+  transform: perspective(600px) rotateX(-68deg); transform-origin: 50% 0%;
+  -webkit-mask-image: linear-gradient(0deg, transparent 0%, #000 60%, #000 100%);
+          mask-image: linear-gradient(0deg, transparent 0%, #000 60%, #000 100%);
+  animation: bxCeil 44s linear infinite;
+}
+@keyframes bxFloor { to { background-position: 0 72px, 0 0; } }
+@keyframes bxCeil  { to { background-position: 0 -72px, 0 0; } }
+
+/* Scan sweep: one faint luminous line crossing the stage. */
+.bx-bg-scan {
+  position: absolute; left: 0; right: 0; top: 0; height: 160px;
+  background: linear-gradient(180deg, transparent, var(--bx-stage-glow) 55%, transparent);
+  opacity: 0; animation: bxScan 20s ease-in-out infinite;
+}
+@keyframes bxScan {
+  0%   { opacity: 0;   transform: translateY(-160px); }
+  8%   { opacity: .55; }
+  45%  { opacity: .35; }
+  58%  { opacity: 0;   transform: translateY(105vh); }
+  100% { opacity: 0;   transform: translateY(105vh); }
+}
+
+/* ── Widgets: wireframe HUD modules, each with its own motion ── */
+.bx-bg-w {
+  position: absolute;
+  color: var(--bx-stage-ink);
+  border: 1px solid var(--bx-stage-panel); border-radius: 10px;
+  background: linear-gradient(135deg, var(--bx-stage-fill), transparent 75%);
+  animation: bxFloat 18s ease-in-out infinite, bxBreathe 11s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+}
+.bx-bg-w::before, .bx-bg-w::after {
+  content: ""; position: absolute; width: 10px; height: 10px;
+  border: 2px solid var(--bx-stage-panel);
+}
+.bx-bg-w::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+.bx-bg-w::after  { bottom: -2px; right: -2px; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+.bx-w-tag {
+  position: absolute; top: 7px; left: 10px;
+  font: 600 8px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .18em;
+  font-style: normal; color: var(--bx-stage-ink); opacity: .75;
+}
+@keyframes bxFloat   { 50% { translate: 0 -14px; } }
+@keyframes bxBreathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* sparkline: line draws itself, area fades up, end-point pings */
+.bx-w-spark { width: 190px; height: 104px; padding: 26px 14px 10px; }
+.bx-w-spark svg { width: 100%; height: 100%; overflow: visible; }
+.bx-w-spark .a { fill: var(--bx-stage-fill); stroke: none; animation: bxFade 9s ease-in-out infinite; }
+.bx-w-spark .l { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: bxDraw 9s ease-in-out infinite; }
+.bx-w-spark .pulse { fill: currentColor; transform-box: fill-box; transform-origin: center; animation: bxPing 2.8s ease-out infinite; }
+@keyframes bxDraw { 0% { stroke-dashoffset: 1; } 45%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+@keyframes bxFade { 0%, 12% { opacity: 0; } 45%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes bxPing { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(4); opacity: 0; } }
+
+/* radar: rotating sweep + pulsing blips */
+.bx-w-radar { width: 150px; height: 150px; border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 28%, var(--bx-stage-line) 28.5% 29.5%, transparent 30% 56%, var(--bx-stage-line) 56.5% 57.5%, transparent 58%),
+    linear-gradient(var(--bx-stage-line), var(--bx-stage-line)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(var(--bx-stage-line), var(--bx-stage-line)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(135deg, var(--bx-stage-fill), transparent 75%); }
+.bx-w-radar::before, .bx-w-radar::after { display: none; }
+.bx-w-radar .bx-w-tag { top: -16px; left: 50%; translate: -50% 0; }
+.bx-w-radar .sweep { position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 292deg, var(--bx-stage-panel) 360deg);
+  animation: bxSpin 10s linear infinite; }
+.bx-w-radar b { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  box-shadow: 0 0 10px 2px var(--bx-stage-glow); animation: bxBlip 5s ease-in-out infinite; animation-delay: calc(var(--i) * -1.7s); }
+@keyframes bxSpin { to { rotate: 360deg; } }
+@keyframes bxBlip { 0%, 100% { opacity: .2; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.3); } }
+
+/* outline skeleton: lines shimmer like a slide being written */
+.bx-w-lines { width: 200px; padding: 26px 14px 14px; display: flex; flex-direction: column; gap: 9px; }
+.bx-w-lines span { position: relative; display: block; height: 6px; width: var(--w); border-radius: 3px;
+  background: var(--bx-stage-line); overflow: hidden; }
+.bx-w-lines span::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--bx-stage-panel), transparent);
+  animation: bxShimmer 4.5s ease-in-out infinite; animation-delay: calc(var(--i) * .55s); }
+@keyframes bxShimmer { 60%, 100% { transform: translateX(100%); } }
+
+/* rotating wireframe cube */
+.bx-w-cube { width: 74px; height: 74px; border: 0; background: none; perspective: 360px; display: grid; place-items: center; }
+.bx-w-cube::before, .bx-w-cube::after { display: none; }
+.cube { position: relative; width: 46px; height: 46px; transform-style: preserve-3d; animation: bxCube 26s linear infinite; }
+.cube i { position: absolute; inset: 0; border: 1px solid var(--bx-stage-panel); background: var(--bx-stage-fill); }
+.cube i:nth-child(1) { transform: translateZ(23px); } .cube i:nth-child(2) { transform: rotateY(180deg) translateZ(23px); }
+.cube i:nth-child(3) { transform: rotateY(90deg) translateZ(23px); }  .cube i:nth-child(4) { transform: rotateY(-90deg) translateZ(23px); }
+.cube i:nth-child(5) { transform: rotateX(90deg) translateZ(23px); }  .cube i:nth-child(6) { transform: rotateX(-90deg) translateZ(23px); }
+@keyframes bxCube { to { transform: rotateX(360deg) rotateY(360deg); } }
+
+/* equalizer bars */
+.bx-w-bars { width: 150px; height: 104px; padding: 26px 14px 12px; }
+.bx-w-bars .b { display: flex; align-items: flex-end; gap: 6px; height: 100%; }
+.bx-w-bars s { flex: 1; height: 100%; border-radius: 2px 2px 0 0; transform-origin: bottom; text-decoration: none;
+  background: linear-gradient(180deg, var(--bx-stage-ink), var(--bx-stage-fill));
+  animation: bxBar 5.5s ease-in-out infinite; animation-delay: calc(var(--i) * -.6s); }
+@keyframes bxBar { 0%, 100% { transform: scaleY(var(--lo)); } 50% { transform: scaleY(var(--hi)); } }
+
+/* node network: lines flow, nodes pulse */
+.bx-w-net { width: 200px; height: 124px; padding: 6px; }
+.bx-w-net svg { width: 100%; height: 100%; overflow: visible; }
+.bx-w-net .e { fill: none; stroke: var(--bx-stage-panel); stroke-width: 1; stroke-dasharray: 4 5; animation: bxFlow 3.5s linear infinite; }
+.bx-w-net .n { fill: currentColor; transform-box: fill-box; transform-origin: center; animation: bxNode 4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.8s); }
+@keyframes bxFlow { to { stroke-dashoffset: -18; } }
+@keyframes bxNode { 50% { transform: scale(1.5); opacity: .55; } }
+
+/* orbit: tilted rings with a dot circling a core */
+.bx-w-orbit { width: 120px; height: 120px; border: 0; background: none; }
+.bx-w-orbit::before, .bx-w-orbit::after { display: none; }
+.bx-w-orbit .core { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff, currentColor); box-shadow: 0 0 18px 4px var(--bx-stage-glow); }
+.bx-w-orbit .ring { position: absolute; inset: 0; border: 1px solid var(--bx-stage-panel); border-radius: 50%; }
+.bx-w-orbit .ring b { position: absolute; left: 50%; top: -3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px 2px var(--bx-stage-glow); }
+.bx-w-orbit .r1 { animation: bxOrb1 14s linear infinite; }
+.bx-w-orbit .r2 { inset: 14px; animation: bxOrb2 9s linear infinite reverse; }
+@keyframes bxOrb1 { from { transform: rotateX(68deg) rotateZ(0); }   to { transform: rotateX(68deg) rotateZ(360deg); } }
+@keyframes bxOrb2 { from { transform: rotateX(68deg) rotateY(24deg) rotateZ(0); } to { transform: rotateX(68deg) rotateY(24deg) rotateZ(360deg); } }
+
+/* status chips */
+.bx-bg-chip {
+  position: absolute; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px;
+  font: 600 9px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .16em; color: var(--bx-stage-ink);
+  border: 1px solid var(--bx-stage-panel); border-radius: 999px; background: var(--bx-stage-fill);
+  animation: bxFloat 15s ease-in-out infinite, bxBreathe 9s ease-in-out infinite; animation-delay: var(--d, 0s);
+}
+.bx-bg-chip u { width: 6px; height: 6px; border-radius: 50%; background: #f06256; text-decoration: none; animation: bxBlink 1.6s steps(2, jump-none) infinite; }
+@keyframes bxBlink { 50% { opacity: .15; } }
+
+/* Motes: glowing dots rising through the whole scene. */
+.bx-bg-mote {
+  position: absolute; bottom: -10px; width: 4px; height: 4px; border-radius: 50%;
+  background: var(--bx-stage-mote); box-shadow: 0 0 8px 2px var(--bx-stage-glow);
+  opacity: 0; animation: bxMote var(--dur, 24s) linear infinite; animation-delay: var(--dl, 0s);
+}
+.bx-bg-mote:nth-child(3n) { width: 3px; height: 3px; }
+.bx-bg-mote:nth-child(4n) { width: 5px; height: 5px; }
+@keyframes bxMote {
+  0%   { opacity: 0; translate: 0 0; }
+  10%  { opacity: .9; }
+  90%  { opacity: .55; }
+  100% { opacity: 0; translate: var(--dx, 24px) -108vh; }
+}
+
+@media (max-width: 1100px) {
+  .bx-w-cube, .bx-w-orbit, .bx-w-net, .bx-w-lines, .bx-bg-chip { display: none; }
+}
+@media (max-width: 700px) {
+  .bx-bg-w, .bx-bg-mote, .bx-bg-ceiling { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bx-bg-stage *, .bx-bg-stage *::before, .bx-bg-stage *::after { animation: none !important; }
+  .bx-bg-w, .bx-bg-chip { opacity: .7; }
+  .bx-w-spark .l { stroke-dashoffset: 0; } .bx-w-spark .a { opacity: 1; }
+  .bx-bg-mote, .bx-bg-scan { display: none; }
+}
+
 button { font-family: inherit; }
 
 /* ══════════ Top bar ══════════ */
@@ -3500,6 +3787,15 @@ button { font-family: inherit; }
 .bx-simple-card:hover { border-color: var(--bx-blue); box-shadow: 0 6px 20px rgba(13,27,46,.08); }
 .bx-simple-card.is-on { border-color: var(--bx-blue); background: var(--bx-bg-2); box-shadow: 0 0 0 1px var(--bx-blue) inset; }
 .bx-simple-card-icon { font-size: 24px; line-height: 1; flex: 0 0 auto; }
+/* Real brand logos sit on a white chip so dark wordmarks stay legible in dark theme. */
+.bx-simple-card-icon.has-logo {
+  display: flex; align-items: center; justify-content: center;
+  width: 64px; height: 44px; padding: 6px 8px;
+  background: #fff; border-radius: 10px; border: 1px solid var(--bx-line);
+}
+.bx-brand-logo { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.bx-brand-logo-contentful { height: 30px; width: auto; }
+.bx-mark-sf { height: 26px; width: auto; margin-right: 10px; flex: 0 0 auto; align-self: center; }
 .bx-simple-card-body { flex: 1 1 auto; min-width: 0; }
 .bx-simple-card-title { font-weight: 700; color: var(--bx-ink); margin-bottom: 2px; }
 .bx-simple-card-blurb { font-size: 12.5px; color: var(--bx-ink-2); line-height: 1.45; }

@@ -32,6 +32,58 @@
 </head>
 <body>
 
+  <!-- Ambient "holo stage" backdrop: decorative, behind everything. Three
+       parallax depth layers (far / mid / near) over a scrolling grid floor. -->
+  <div class="bx-bg-stage" aria-hidden="true">
+    <div class="bx-bg-layer is-far">
+      <div class="bx-bg-aurora a1"></div><div class="bx-bg-aurora a2"></div>
+      <div class="bx-bg-aurora a3"></div><div class="bx-bg-aurora a4"></div>
+      <span class="bx-bg-star" style="left:32%;top:18%;--dur:7s;--dl:-4s"></span><span class="bx-bg-star" style="left:68%;top:71%;--dur:5s;--dl:-7s"></span><span class="bx-bg-star" style="left:37%;top:17%;--dur:3s;--dl:-6s"></span><span class="bx-bg-star" style="left:22%;top:51%;--dur:4s;--dl:-7s"></span><span class="bx-bg-star" style="left:54%;top:13%;--dur:3s;--dl:-5s"></span><span class="bx-bg-star" style="left:44%;top:52%;--dur:7s;--dl:-7s"></span><span class="bx-bg-star" style="left:75%;top:66%;--dur:3s;--dl:-1s"></span><span class="bx-bg-star" style="left:35%;top:68%;--dur:3s;--dl:-0s"></span><span class="bx-bg-star" style="left:94%;top:47%;--dur:7s;--dl:-7s"></span><span class="bx-bg-star" style="left:37%;top:57%;--dur:5s;--dl:-0s"></span><span class="bx-bg-star" style="left:60%;top:53%;--dur:4s;--dl:-1s"></span><span class="bx-bg-star" style="left:64%;top:15%;--dur:4s;--dl:-4s"></span><span class="bx-bg-star" style="left:17%;top:39%;--dur:6s;--dl:-6s"></span><span class="bx-bg-star" style="left:64%;top:18%;--dur:4s;--dl:-7s"></span><span class="bx-bg-star" style="left:52%;top:78%;--dur:5s;--dl:-2s"></span><span class="bx-bg-star" style="left:56%;top:78%;--dur:5s;--dl:-6s"></span><span class="bx-bg-star" style="left:46%;top:56%;--dur:4s;--dl:-2s"></span><span class="bx-bg-star" style="left:11%;top:30%;--dur:4s;--dl:-3s"></span><span class="bx-bg-star" style="left:85%;top:37%;--dur:3s;--dl:-7s"></span><span class="bx-bg-star" style="left:76%;top:31%;--dur:5s;--dl:-4s"></span><span class="bx-bg-star" style="left:1%;top:26%;--dur:6s;--dl:-5s"></span><span class="bx-bg-star" style="left:79%;top:80%;--dur:5s;--dl:-2s"></span><span class="bx-bg-star" style="left:89%;top:73%;--dur:7s;--dl:-0s"></span><span class="bx-bg-star" style="left:59%;top:79%;--dur:6s;--dl:-6s"></span><span class="bx-bg-star" style="left:52%;top:58%;--dur:3s;--dl:-7s"></span><span class="bx-bg-star" style="left:82%;top:59%;--dur:3s;--dl:-3s"></span>
+    </div>
+    <div class="bx-bg-beam"></div>
+    <div class="bx-bg-ceiling"></div>
+    <div class="bx-bg-floor"></div>
+    <div class="bx-bg-scan"></div>
+    <div class="bx-bg-layer is-mid">
+      <div class="bx-bg-w bx-w-spark" style="left:4%;top:19%;--d:0s"><i class="bx-w-tag">PIPELINE</i>
+        <svg viewBox="0 0 160 56"><path class="a" d="M0 44 L20 38 L40 42 L60 26 L80 30 L100 14 L120 20 L140 8 L158 12 L158 56 L0 56Z"/><path class="l" pathLength="1" d="M0 44 L20 38 L40 42 L60 26 L80 30 L100 14 L120 20 L140 8 L158 12"/><circle class="pulse" cx="158" cy="12" r="3"/></svg></div>
+      <div class="bx-bg-w bx-w-radar" style="right:5%;top:14%;--d:-3s"><i class="bx-w-tag">SCAN</i><div class="sweep"></div>
+        <b style="left:64%;top:28%;--i:0"></b><b style="left:34%;top:62%;--i:1"></b><b style="left:70%;top:68%;--i:2"></b></div>
+      <div class="bx-bg-w bx-w-lines" style="left:58%;top:12%;--d:-6s"><i class="bx-w-tag">SCENE 02</i><span style="--w:92%;--i:0"></span><span style="--w:70%;--i:1"></span><span style="--w:84%;--i:2"></span><span style="--w:48%;--i:3"></span><span style="--w:76%;--i:4"></span></div>
+      <div class="bx-bg-w bx-w-cube" style="left:7%;top:50%;--d:-2s"><div class="cube"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="bx-bg-w bx-w-bars" style="right:7%;top:47%;--d:-5s"><i class="bx-w-tag">ENGAGEMENT</i><div class="b"><s style="--i:0;--lo:.2;--hi:.7"></s><s style="--i:1;--lo:.3;--hi:.7"></s><s style="--i:2;--lo:.2;--hi:.8"></s><s style="--i:3;--lo:.4;--hi:.7"></s><s style="--i:4;--lo:.2;--hi:.7"></s><s style="--i:5;--lo:.4;--hi:.7"></s><s style="--i:6;--lo:.4;--hi:.7"></s><s style="--i:7;--lo:.3;--hi:.9"></s><s style="--i:8;--lo:.2;--hi:.7"></s></div></div>
+      <div class="bx-bg-w bx-w-net" style="left:24%;top:70%;--d:-8s"><svg viewBox="0 0 180 110">
+        <path class="e" d="M20 80 L70 30 L130 52 L160 18"/><path class="e" d="M70 30 L96 92 L130 52"/><path class="e" d="M20 80 L96 92"/>
+        <circle class="n" cx="20" cy="80" r="4"/><circle class="n" cx="70" cy="30" r="5" style="--i:1"/><circle class="n" cx="130" cy="52" r="4" style="--i:2"/>
+        <circle class="n" cx="160" cy="18" r="3.500" style="--i:3"/><circle class="n" cx="96" cy="92" r="4" style="--i:4"/></svg></div>
+      <div class="bx-bg-w bx-w-orbit" style="right:22%;top:68%;--d:-4s"><span class="core"></span>
+        <span class="ring r1"><b></b></span><span class="ring r2"><b></b></span></div>
+      <div class="bx-bg-chip" style="left:40%;top:9%"><u></u>LIVE</div>
+      <div class="bx-bg-chip" style="right:30%;top:36%;--d:-4s"><u></u>REC 00:42</div>
+    </div>
+    <div class="bx-bg-layer is-near">
+      <span class="bx-bg-mote" style="left:43%;--dur:22s;--dl:-12s;--dx:43px"></span><span class="bx-bg-mote" style="left:8%;--dur:20s;--dl:-26s;--dx:28px"></span><span class="bx-bg-mote" style="left:14%;--dur:29s;--dl:-18s;--dx:-33px"></span><span class="bx-bg-mote" style="left:66%;--dur:24s;--dl:-1s;--dx:-29px"></span><span class="bx-bg-mote" style="left:57%;--dur:31s;--dl:-2s;--dx:-10px"></span><span class="bx-bg-mote" style="left:13%;--dur:31s;--dl:-1s;--dx:32px"></span><span class="bx-bg-mote" style="left:17%;--dur:25s;--dl:-20s;--dx:40px"></span><span class="bx-bg-mote" style="left:76%;--dur:19s;--dl:-18s;--dx:34px"></span><span class="bx-bg-mote" style="left:52%;--dur:19s;--dl:-7s;--dx:-35px"></span><span class="bx-bg-mote" style="left:73%;--dur:22s;--dl:-9s;--dx:13px"></span><span class="bx-bg-mote" style="left:20%;--dur:21s;--dl:-18s;--dx:-1px"></span><span class="bx-bg-mote" style="left:73%;--dur:23s;--dl:-3s;--dx:34px"></span><span class="bx-bg-mote" style="left:75%;--dur:24s;--dl:-11s;--dx:-28px"></span><span class="bx-bg-mote" style="left:72%;--dur:20s;--dl:-18s;--dx:-33px"></span><span class="bx-bg-mote" style="left:81%;--dur:24s;--dl:-15s;--dx:47px"></span><span class="bx-bg-mote" style="left:70%;--dur:31s;--dl:-24s;--dx:0px"></span><span class="bx-bg-mote" style="left:61%;--dur:32s;--dl:-11s;--dx:-2px"></span><span class="bx-bg-mote" style="left:33%;--dur:23s;--dl:-22s;--dx:59px"></span>
+    </div>
+  </div>
+  <script>
+  // Pointer parallax for the backdrop layers (eased; skipped for reduced motion).
+  (function () {
+    var s = document.querySelector('.bx-bg-stage');
+    if (!s || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    var tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+    function loop() {
+      cx += (tx - cx) * 0.06; cy += (ty - cy) * 0.06;
+      s.style.setProperty('--mx', cx.toFixed(3)); s.style.setProperty('--my', cy.toFixed(3));
+      raf = (Math.abs(tx - cx) > 0.001 || Math.abs(ty - cy) > 0.001) ? requestAnimationFrame(loop) : 0;
+    }
+    addEventListener('pointermove', function (e) {
+      tx = e.clientX / innerWidth - 0.5; ty = e.clientY / innerHeight - 0.5;
+      if (!raf) raf = requestAnimationFrame(loop);
+    }, { passive: true });
+  })();
+  </script>
+
+
   <!-- Top bar — populated by builder.js -->
   <header class="bx-topbar">
     <div class="bx-topbar-left" id="bxTopbarLeft"></div>
