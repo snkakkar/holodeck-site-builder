@@ -44,7 +44,7 @@
 .pm-side { width: 15.75rem; flex: none; display: flex; flex-direction: column; padding: 1rem .75rem .75rem; gap: .25rem; }
 .pm-side.is-collapsed { display: none; }
 .pm-logo { display: flex; align-items: center; gap: .5rem; padding: .125rem .625rem 1.125rem; }
-.pm-logo-img { display: block; height: 34px; width: auto; }
+.pm-logo-img { display: block; width: 120px; height: auto; }
 .pm-word { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.03em; color: var(--pm-brand); line-height: 1; }
 .pm-simtag { font-size: .625rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--pm-mute); border: 1px solid var(--pm-line2); border-radius: 999px; padding: 1px .4375rem; }
 .pm-nav { display: flex; align-items: center; gap: .625rem; width: 100%; padding: .5625rem .75rem; border: 0; border-radius: 8px; background: transparent; color: var(--pm-ink); text-align: left; font-size: .875rem; }
