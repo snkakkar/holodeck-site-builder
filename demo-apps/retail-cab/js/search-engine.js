@@ -45,15 +45,8 @@
   function loadProducts() {
     if (_products) return Promise.resolve(_products);
     if (_productsPromise) return _productsPromise;
-    // Preview override: when the builder opens the storefront with ?holo=<token>,
-    // brand-config.js stashes the GENERATED catalog on window.__HOLO_PREVIEW_PRODUCTS.
-    // Use it instead of fetching the baked /js/products.json so the live preview
-    // shows the generated brand. Exported builds never set this global.
-    if (Array.isArray(window.__HOLO_PREVIEW_PRODUCTS) && window.__HOLO_PREVIEW_PRODUCTS.length) {
-      _productsPromise = Promise.resolve(window.__HOLO_PREVIEW_PRODUCTS.slice());
-    } else {
-      _productsPromise = fetch((window.APP_BASE_PATH || '') + '/js/products.json').then(function (r) { return r.json(); });
-    }
+    // Shared loader (HoloUtil.loadCatalog): preview override first, else products.json.
+    _productsPromise = HoloUtil.loadCatalog();
     _productsPromise = _productsPromise
       .then(function (data) {
         _products = data;
@@ -85,10 +78,7 @@
   // search instead of silently collapsing to the Western defaults.
   var _derived = null; // set by buildDerivedVocabulary() once a real catalog loads
 
-  function hasGeneratedBrand() {
-    var bc = window.BrandConfig || {};
-    return !!((bc.navCategories && bc.navCategories.length) || (bc.trends && bc.trends.length));
-  }
+  function hasGeneratedBrand() { return HoloUtil.hasBrandVocab(); }
 
   function titleCase(s) {
     s = String(s || '');
@@ -773,7 +763,7 @@
     'Belts':       ['Jeans', 'Boots', 'Apparel'],
     'Accessories': ['Apparel', 'Hats', 'Boots']
   };
-  var LOOK_FAMILIES = ['Boots', 'Hats', 'Jeans', 'Apparel', 'Belts', 'Accessories'];
+  var LOOK_FAMILIES = HoloUtil.DEFAULT_FAMILIES;
 
   // ── Main Search Function ──
   function search(query) {
@@ -1147,24 +1137,8 @@
     return Array.from(new Set(suggestions)).slice(0, 5);
   }
 
-  // ── Helper: Category Icons (shared with views.js) ──
-  var _catIcons = {
-    'work boots': '🥾', 'booties': '👢', 'western boots': '👢', 'boots': '👢',
-    'felt hats': '🤠', 'straw hats': '👒', 'cowboy hats': '🤠', 'caps': '🧢', 'hats': '🤠',
-    'bootcut': '👖', 'slim': '👖', 'jeans': '👖',
-    'buckles': '🥇', 'belts': '🔗',
-    'western shirts': '👔', 'dresses': '👗', 'tops': '👚', 'apparel': '👚',
-    'wild rags': '🧣', 'bags': '👜', 'jewelry': '💠', 'accessories': '👜',
-    'fringe': '🌾', 'turquoise': '💠', 'concho': '💠'
-  };
-
-  function getCategoryIcon(cat) {
-    var key = (cat || '').toLowerCase();
-    for (var k in _catIcons) {
-      if (key.indexOf(k) !== -1) return _catIcons[k];
-    }
-    return hasGeneratedBrand() ? '🛍️' : '🤠';
-  }
+  // ── Helper: Category Icons (shared via HoloUtil.categoryIcon) ──
+  var getCategoryIcon = HoloUtil.categoryIcon;
 
   var _activityIcons = {
     'gift': '🎁', 'gift for her': '💝',

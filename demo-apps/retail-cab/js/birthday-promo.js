@@ -22,7 +22,7 @@
   // Generated (non-Cavender's) builds never fall back to the baked jewelry
   // copy / 'Rachel'; the Cavender's build keeps its existing fallbacks.
   var _BC = window.BrandConfig || {};
-  var GEN_BRAND = !!_BC.chipFilterTable; // emitted only by the config generator (baked Cavender's has none)
+  var GEN_BRAND = HoloUtil.isGeneratedBrand(); // chipFilterTable: emitted only by the config generator (baked Cavender's has none)
   var OFFER_SHORT = OFFER.short || (GEN_BRAND ? (OFFER.label || 'Birthday reward') : '50% off one item + 25% off another');
   var OFFER_LONG = OFFER.long || (GEN_BRAND ? (OFFER.short || OFFER.label || 'Enjoy your birthday reward.') :
     'Take 50% off one fashion jewelry item and 25% off one fine, ' +

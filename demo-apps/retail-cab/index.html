@@ -232,7 +232,101 @@
         try { _tok = sessionStorage.getItem('holo-ns'); } catch (e) {}
       }
       function storageKey(base) { return _tok ? base + ':' + _tok : base; }
-      return { escapeHtml: escapeHtml, cssUrl: cssUrl, safeParse: safeParse, isItemList: isItemList, storageKey: storageKey };
+      // ONE "is this a generated (non-Cavender's) brand" predicate. The signal is
+      // BrandConfig.chipFilterTable, emitted only by the config generator (the
+      // baked Cavender's config has none, though it does define trends). Gates
+      // neutral fallback copy/icons; the baked build keeps its own wording.
+      function isGeneratedBrand() {
+        return !!(window.BrandConfig && window.BrandConfig.chipFilterTable);
+      }
+      // Route known scraped-CDN images through the server proxy (cross-origin
+      // hotlink/CORS 503s). Host list = every customer host the baked/generated
+      // catalogs have used, plus BrandConfig.imageProxyHosts when a config sets it.
+      var PROXY_HOSTS = ['northerntrailoutfitters.com', 'assets.meshmesh.io', 'kendrascott.com'];
+      function proxyImg(url) {
+        if (!url) return '';
+        var hosts = PROXY_HOSTS;
+        var extra = window.BrandConfig && window.BrandConfig.imageProxyHosts;
+        if (Array.isArray(extra) && extra.length) hosts = hosts.concat(extra);
+        for (var i = 0; i < hosts.length; i++) {
+          if (url.indexOf(hosts[i]) !== -1) return '/api/scrape/img-proxy?url=' + encodeURIComponent(url);
+        }
+        return url;
+      }
+      // Second, DISTINCT signal (do not merge with isGeneratedBrand): true when the
+      // config carries navCategories/trends. The baked Cavender's config defines
+      // trends too, so this is true for it as well - it selects the catalog-derived
+      // vocabulary / chips path, not "non-Cavender's copy".
+      function hasBrandVocab() {
+        var bc = window.BrandConfig || {};
+        return !!((bc.navCategories && bc.navCategories.length) || (bc.trends && bc.trends.length));
+      }
+      // Category -> placeholder emoji (first substring match wins, so specific
+      // keys precede generic ones). Neutral bag when nothing matches.
+      var CATEGORY_ICONS = {
+        'work boots': '\uD83E\uDD7E', 'hiking boots': '\uD83E\uDD7E', 'booties': '\uD83D\uDC62', 'western boots': '\uD83D\uDC62', 'boots': '\uD83D\uDC62',
+        'felt hats': '\uD83E\uDD20', 'straw hats': '\uD83D\uDC52', 'cowboy hats': '\uD83E\uDD20', 'beanie': '\uD83E\uDDE2', 'caps': '\uD83E\uDDE2', 'hats': '\uD83E\uDD20',
+        'bootcut': '\uD83D\uDC56', 'slim': '\uD83D\uDC56', 'jeans': '\uD83D\uDC56',
+        'buckles': '\uD83E\uDD47', 'belts': '\uD83D\uDD17',
+        'shell jackets': '\uD83E\uDDE5', 'insulated jackets': '\uD83E\uDDE5', 'jackets': '\uD83E\uDDE5',
+        'base layers': '\uD83D\uDC55', 'western shirts': '\uD83D\uDC54', 'shirts': '\uD83D\uDC55',
+        'dresses': '\uD83D\uDC57', 'tops': '\uD83D\uDC5A', 'apparel': '\uD83D\uDC5A',
+        'daypacks': '\uD83C\uDF92', 'backpacks': '\uD83C\uDF92', 'packs': '\uD83C\uDF92',
+        'gloves': '\uD83E\uDDE4', 'wild rags': '\uD83E\uDDE3', 'bags': '\uD83D\uDC5C', 'jewelry': '\uD83D\uDCA0', 'accessories': '\uD83D\uDC5C',
+        'fringe': '\uD83C\uDF3E', 'turquoise': '\uD83D\uDCA0', 'concho': '\uD83D\uDCA0'
+      };
+      function categoryIcon(category) {
+        var key = String(category || '').toLowerCase();
+        if (key) for (var k in CATEGORY_ICONS) { if (key.indexOf(k) !== -1) return CATEGORY_ICONS[k]; }
+        return '\uD83D\uDECD\uFE0F';
+      }
+      // Default family order for look/trend rails when no catalog-derived list exists.
+      var DEFAULT_FAMILIES = ['Boots', 'Hats', 'Jeans', 'Apparel', 'Belts', 'Accessories'];
+      // The single catalog fetch (preview override first, else products.json).
+      // The fetch is cached once as TEXT and parsed per caller, so (as before)
+      // each consumer owns its product objects and their _variants/_nameLower
+      // annotations can't collide. The preview override keeps sharing objects.
+      var _catalogPromise = null;
+      function loadCatalog() {
+        if (!_catalogPromise) {
+          if (Array.isArray(window.__HOLO_PREVIEW_PRODUCTS) && window.__HOLO_PREVIEW_PRODUCTS.length) {
+            _catalogPromise = Promise.resolve(window.__HOLO_PREVIEW_PRODUCTS);
+          } else {
+            _catalogPromise = fetch((window.APP_BASE_PATH || '') + '/js/products.json').then(function (r) { return r.text(); });
+          }
+        }
+        return _catalogPromise.then(function (d) { return typeof d === 'string' ? JSON.parse(d) : d.slice(); });
+      }
+      // The shopper identity from BrandConfig.persona.identity, with ONE neutral
+      // fallback (never a customer's name).
+      function persona() {
+        var bc = window.BrandConfig || {};
+        var id = (bc.persona && bc.persona.identity) || (window.Persona && window.Persona.RACHEL) || {};
+        var name = id.name || 'Guest Shopper';
+        return {
+          name: name,
+          firstName: id.firstName || String(name).split(/\s+/)[0] || 'there',
+          email: id.email || 'shopper@example.com',
+          memberSince: id.memberSince
+        };
+      }
+      // Color match preferring the STORED colors[] field; falls back to name /
+      // description text only for products that carry no colors, or for material
+      // words (leather, suede) that are never stored as colors.
+      var MATERIAL_TERMS = { leather: 1, suede: 1 };
+      function colorMatch(p, term) {
+        var t = String(term || '').toLowerCase();
+        if (!t) return false;
+        var cols = p && Array.isArray(p.colors) ? p.colors : [];
+        if (cols.length && !MATERIAL_TERMS[t]) {
+          return cols.some(function (c) { return String(c || '').toLowerCase().indexOf(t) !== -1; });
+        }
+        return (((p && p.description) || '') + ' ' + ((p && p.name) || '')).toLowerCase().indexOf(t) !== -1;
+      }
+      return { escapeHtml: escapeHtml, cssUrl: cssUrl, safeParse: safeParse, isItemList: isItemList, storageKey: storageKey,
+               isGeneratedBrand: isGeneratedBrand, hasBrandVocab: hasBrandVocab, proxyImg: proxyImg,
+               categoryIcon: categoryIcon, DEFAULT_FAMILIES: DEFAULT_FAMILIES, loadCatalog: loadCatalog,
+               persona: persona, colorMatch: colorMatch };
     })();
   </script>
   <script src="js/brand-config.js"></script>
@@ -389,9 +483,7 @@
           // a generated (non-Cavender's) brand gets a brand-neutral icon.
           var bannerMsg = document.getElementById('top-banner-msg');
           if (bannerMsg) {
-            var bc = window.BrandConfig || {};
-            var isGenerated = !!(cats.length || (bc.trends && bc.trends.length));
-            if (isGenerated) {
+            if (HoloUtil.isGeneratedBrand()) {
               bannerMsg.textContent = bannerMsg.textContent.replace(/^🤠\s*/, '🛍️ ');
             }
           }

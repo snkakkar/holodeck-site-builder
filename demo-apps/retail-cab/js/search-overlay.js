@@ -20,11 +20,7 @@
   // Western-wear-specific emoji (baked Cavender's demo only) vs. a neutral
   // AI icon for any generated brand — mirrors the gated fallback pattern in
   // search-engine.js's getCategoryIcon()/web-curation-component.js.
-  function overlayHasGeneratedBrand() {
-    var bc = window.BrandConfig || {};
-    return !!((bc.navCategories && bc.navCategories.length) || (bc.trends && bc.trends.length));
-  }
-  var AGENT_ICON = overlayHasGeneratedBrand() ? '✨' : '🤠';
+  var AGENT_ICON = HoloUtil.hasBrandVocab() ? '✨' : '🤠';
   var BRAND_NAME = _brand.name || "Cavender's";
 
   var RECENT_KEY = HoloUtil.storageKey('nto_recent_searches');
@@ -489,14 +485,7 @@
   }
 
   // ── Proxy external images through our server to avoid CORS / hotlink issues ──
-  function proxyImg(url) {
-    if (!url) return '';
-    if (url.indexOf('kendrascott.com') !== -1 ||
-        url.indexOf('assets.meshmesh.io') !== -1) {
-      return '/api/scrape/img-proxy?url=' + encodeURIComponent(url);
-    }
-    return url;
-  }
+  var proxyImg = HoloUtil.proxyImg;
 
   // ── Build Product Card (mirrors views.js productCard) ──
   function buildProductCard(p) {
@@ -617,15 +606,7 @@
   }
 
   // ── Helpers ──
-  function escapeHtml(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+  var escapeHtml = HoloUtil.escapeHtml;
 
   function highlightMatch(text, query) {
     if (!query) return escapeHtml(text);

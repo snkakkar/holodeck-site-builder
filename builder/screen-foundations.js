@@ -58,15 +58,10 @@
     return (reg && reg.getScreen(screenId)) || null;
   }
 
-  // Best-effort JSON parse (strips ```json fences) — same as app-foundations.
+  // JSON parse of a model response — single implementation lives in
+  // gemini-client.js (HOLO_GEMINI.parseJson); resolved at call time.
   function parseJson(text) {
-    if (!text) return null;
-    var t = String(text).trim();
-    var fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fence) t = fence[1].trim();
-    var first = t.indexOf("{"), last = t.lastIndexOf("}");
-    if (first !== -1 && last !== -1) t = t.slice(first, last + 1);
-    try { return JSON.parse(t); } catch (e) { return null; }
+    return global.HOLO_GEMINI.parseJson(text);
   }
 
   // Resolve a per-family prompt. Prefer the shared HOLO_AI_PROMPT registry

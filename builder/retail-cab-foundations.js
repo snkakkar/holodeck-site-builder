@@ -499,10 +499,6 @@
      .join("\n");
   }
 
-  function sleep(ms) {
-    return new Promise(function (resolve) { setTimeout(resolve, ms); });
-  }
-
   // opts.signal (AbortSignal) lets the caller cancel: the batch/sweep loops
   // stop issuing new image calls once it fires.
   function isAborted(opts) {
@@ -550,59 +546,10 @@
 
     if (!gemini || !todo.length) return Promise.resolve(images);
 
-    let done = 0;
-    const total = todo.length;
-
-    function runBatch(start) {
-      if (isAborted(opts)) return Promise.resolve();
-      const slice = todo.slice(start, start + batchSize);
-      if (!slice.length) return Promise.resolve();
-      return Promise.all(slice.map(function (p) {
-        return gemini.generateImage({ prompt: photoPrompt(p, cx) })
-          .then(function (url) { if (url) images[p.id] = url; })
-          .catch(function (err) {
-            if (window.console) console.warn("[photos] " + p.id + " failed:", (err && err.message) || err);
-          })
-          .then(function () { done += 1; onProgress(done, total, p.id); });
-      })).then(function () { return runBatch(start + batchSize); });
-    }
-
-    // One extra pass over whatever is still missing after the main run —
-    // catches stragglers that exhausted gemini-client's retry budget during
-    // the first attempt (more likely now that product/styled-post/hero
-    // photos all fire concurrently instead of serially). Capped at a single
-    // retry round (not more): more rounds blow past this build's share of
-    // the shared Gemini rate budget and starve whichever app generates
-    // next in the same build.
-    function missingNow() {
-      return todo.filter(function (p) {
-        const have = images[p.id];
-        return !(have && String(have).trim());
-      });
-    }
-    function sweepRound(round) {
-      const missing = missingNow();
-      if (!missing.length || isAborted(opts)) return Promise.resolve();
-      return Promise.all(missing.map(function (p) {
-        return gemini.generateImage({ prompt: photoPrompt(p, cx) })
-          .then(function (url) { if (url) images[p.id] = url; })
-          .catch(function (err) {
-            if (window.console) console.warn("[photos] retry " + round + " " + p.id + " failed:", (err && err.message) || err);
-          });
-      })).then(function () {
-        const stillMissing = missingNow();
-        if (!stillMissing.length || round >= 1 || isAborted(opts)) {
-          if (stillMissing.length && window.console) {
-            console.warn("[photos] " + stillMissing.length + " of " + total + " product photos missing after retry: " +
-              stillMissing.map(function (p) { return p.id; }).join(", "));
-          }
-          return;
-        }
-        return sleep(3000).then(function () { return sweepRound(round + 1); });
-      });
-    }
-
-    return runBatch(0).then(function () { return sweepRound(1); }).then(function () { return images; });
+    return gemini.runImageJobs(todo.map(function (p) {
+      return { id: p.id, generate: function () { return gemini.generateImage({ prompt: photoPrompt(p, cx) }); } };
+    }), { batchSize: batchSize, signal: opts.signal, onProgress: onProgress, sweep: true, label: "photos" })
+      .then(function (made) { return Object.assign(images, made); });
   }
 
   // ── Styled-post photos ──────────────────────────────────────
@@ -632,54 +579,17 @@
 
     if (!gemini || !todo.length) return Promise.resolve(images);
 
-    let done = 0;
-    const total = todo.length;
-
-    function shootOne(post) {
-      const matched = (post.productNames || post.products || [])
-        .map(function (n) { return productsByName[n]; })
-        .filter(Boolean);
-      return gemini.generateImage({ prompt: styledPostPhotoPrompt(post, matched, cx) })
-        .then(function (url) { if (url) images[post.id] = url; });
-    }
-
-    function runBatch(start) {
-      if (isAborted(opts)) return Promise.resolve();
-      const slice = todo.slice(start, start + batchSize);
-      if (!slice.length) return Promise.resolve();
-      return Promise.all(slice.map(function (post) {
-        return shootOne(post)
-          .catch(function (err) {
-            if (window.console) console.warn("[styled-photos] " + post.id + " failed:", (err && err.message) || err);
-          })
-          .then(function () { done += 1; onProgress(done, total, post.id); });
-      })).then(function () { return runBatch(start + batchSize); });
-    }
-
-    // One extra pass over whatever is still missing after the main run —
-    // same single-round straggler sweep as generateProductPhotos, for the
-    // same reason.
-    function sweepRound(round) {
-      const missing = todo.filter(function (post) { return !images[post.id]; });
-      if (!missing.length || isAborted(opts)) return Promise.resolve();
-      return Promise.all(missing.map(function (post) {
-        return shootOne(post).catch(function (err) {
-          if (window.console) console.warn("[styled-photos] retry " + round + " " + post.id + " failed:", (err && err.message) || err);
-        });
-      })).then(function () {
-        const stillMissing = todo.filter(function (post) { return !images[post.id]; });
-        if (!stillMissing.length || round >= 1 || isAborted(opts)) {
-          if (stillMissing.length && window.console) {
-            console.warn("[styled-photos] " + stillMissing.length + " of " + total + " styled-post photos missing after retry: " +
-              stillMissing.map(function (post) { return post.id; }).join(", "));
-          }
-          return;
-        }
-        return sleep(3000).then(function () { return sweepRound(round + 1); });
-      });
-    }
-
-    return runBatch(0).then(function () { return sweepRound(1); }).then(function () { return images; });
+    return gemini.runImageJobs(todo.map(function (post) {
+      return {
+        id: post.id,
+        generate: function () {
+          const matched = (post.productNames || post.products || [])
+            .map(function (n) { return productsByName[n]; })
+            .filter(Boolean);
+          return gemini.generateImage({ prompt: styledPostPhotoPrompt(post, matched, cx) });
+        },
+      };
+    }), { batchSize: batchSize, signal: opts.signal, onProgress: onProgress, sweep: true, label: "styled-photos" });
   }
 
   // ── Hero photos ─────────────────────────────────────────────
@@ -736,15 +646,10 @@
       { key: "heroImage", variant: "signedOut" },
       { key: "heroImageSignedIn", variant: "signedIn" },
     ];
-    let done = 0;
-    return Promise.all(jobs.map(function (job) {
-      return gemini.generateImage({ prompt: heroPhotoPrompt(cx, job.variant, categorySummary) })
-        .then(function (url) { if (url) result[job.key] = url; })
-        .catch(function (err) {
-          if (window.console) console.warn("[hero] " + job.key + " failed:", (err && err.message) || err);
-        })
-        .then(function () { done += 1; onProgress(done, jobs.length, job.key); });
-    })).then(function () { return result; });
+    return gemini.runImageJobs(jobs.map(function (job) {
+      return { id: job.key, generate: function () { return gemini.generateImage({ prompt: heroPhotoPrompt(cx, job.variant, categorySummary) }); } };
+    }), { batchSize: jobs.length, onProgress: onProgress, label: "hero" })
+      .then(function (made) { return Object.assign(result, made); });
   }
 
   window.HOLO_RETAILCABFOUND = {

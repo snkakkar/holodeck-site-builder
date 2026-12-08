@@ -8,11 +8,10 @@
 
   var _brand = (window.BrandConfig && window.BrandConfig.brand) || {};
   var BRAND_NAME = _brand.name || "Cavender's";
-  // True for a generated (non-Cavender's) build. NOT cocoHasGeneratedBrand():
-  // the baked Cavender's config also defines trends, so that test is true for
-  // it too. chipFilterTable is emitted only by the config generator. Gates
-  // neutral fallback copy only; the baked Cavender's build keeps its wording.
-  var GEN_BRAND = !!(window.BrandConfig && window.BrandConfig.chipFilterTable);
+  // True for a generated (non-Cavender's) build (shared HoloUtil predicate; keyed on
+  // chipFilterTable, NOT hasBrandVocab() - the baked config also defines trends).
+  // Gates neutral fallback copy only; the baked Cavender's build keeps its wording.
+  var GEN_BRAND = HoloUtil.isGeneratedBrand();
   var AGENT_NAME = _brand.agentName || 'Coco';
   var SIGNATURE_FEATURE = _brand.signatureFeatureLabel || 'Shop the Look';
   // Social handle for the "See It Styled" rail (#Cavenders default). A
@@ -25,16 +24,7 @@
 
   var productsPromise = null;
   function loadProducts() {
-    if (!productsPromise) {
-      // Preview override: brand-config.js stashes the generated catalog on
-      // window.__HOLO_PREVIEW_PRODUCTS when opened with ?holo=<token>. Prefer it
-      // over the baked /js/products.json so the preview shows the generated brand.
-      if (Array.isArray(window.__HOLO_PREVIEW_PRODUCTS) && window.__HOLO_PREVIEW_PRODUCTS.length) {
-        productsPromise = Promise.resolve(window.__HOLO_PREVIEW_PRODUCTS.slice());
-      } else {
-        productsPromise = fetch((window.APP_BASE_PATH || '') + '/js/products.json').then(function (r) { return r.json(); });
-      }
-    }
+    if (!productsPromise) productsPromise = HoloUtil.loadCatalog();
     return productsPromise;
   }
 
@@ -127,28 +117,8 @@
     return (_badgeMap && _badgeMap[name]) || null;
   }
 
-  /**
-   * Route NTO CDN images through our server-side proxy to avoid
-   * Cloudflare 503s caused by cross-origin requests.
-   */
-  function proxyImg(url) {
-    if (!url) return '';
-    if (url.indexOf('northerntrailoutfitters.com') !== -1 ||
-        url.indexOf('assets.meshmesh.io') !== -1) {
-      return '/api/scrape/img-proxy?url=' + encodeURIComponent(url);
-    }
-    return url;
-  }
-
-  function escapeHtml(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+  var proxyImg = HoloUtil.proxyImg;
+  var escapeHtml = HoloUtil.escapeHtml;
 
   /**
    * Returns the first letter / emoji for image-error fallback placeholders.
@@ -158,33 +128,7 @@
     return name.charAt(0).toUpperCase();
   }
 
-  /**
-   * Category → icon map for the fallback placeholder.
-   */
-  // Category → placeholder icon. Western terms are matched first (Cavender's
-  // baked build), then generic apparel/outdoor terms, so a generated non-western
-  // brand still gets a sensible icon and falls back to a neutral bag — never a
-  // cowboy hat.
-  var categoryIcons = {
-    'work boots': '🥾', 'hiking boots': '🥾', 'booties': '👢', 'western boots': '👢', 'boots': '👢',
-    'felt hats': '🤠', 'straw hats': '👒', 'cowboy hats': '🤠', 'beanie': '🧢', 'caps': '🧢', 'hats': '🤠',
-    'bootcut': '👖', 'slim': '👖', 'jeans': '👖',
-    'buckles': '🥇', 'belts': '🔗',
-    'shell jackets': '🧥', 'insulated jackets': '🧥', 'jackets': '🧥',
-    'base layers': '👕', 'western shirts': '👔', 'shirts': '👕',
-    'dresses': '👗', 'tops': '👚', 'apparel': '👚',
-    'daypacks': '🎒', 'backpacks': '🎒', 'packs': '🎒',
-    'gloves': '🧤', 'wild rags': '🧣', 'bags': '👜', 'jewelry': '💠', 'accessories': '👜'
-  };
-
-  function categoryIcon(category) {
-    if (!category) return '🛍';
-    var key = category.toLowerCase();
-    for (var k in categoryIcons) {
-      if (key.indexOf(k) !== -1) return categoryIcons[k];
-    }
-    return '🛍';
-  }
+  var categoryIcon = HoloUtil.categoryIcon;
 
   // ── Trending Topics — now sourced from window.BrandConfig.trends. ──
   //    The generator emits this editorial rail per-brand; the fallback below is
@@ -422,7 +366,7 @@
   // spread across families (Boots → Hats → Jeans → Apparel → Belts → Accessories,
   // up to 2 each, cap 6) so the panel shows a full head-to-toe outfit — not the
   // same piece repeated.
-  var TREND_LOOK_ORDER = ['Boots', 'Hats', 'Jeans', 'Apparel', 'Belts', 'Accessories'];
+  var TREND_LOOK_ORDER = HoloUtil.DEFAULT_FAMILIES;
   function buildTrendLook(products, filter) {
     // Derived (brand-agnostic) family order when a generated catalog is
     // loaded — falls back to the baked-demo TREND_LOOK_ORDER otherwise.
@@ -856,7 +800,7 @@
    */
   function buildLooks(products) {
     var families = (window.SiteSearch && window.SiteSearch.getLookFamilies && window.SiteSearch.getLookFamilies().length)
-      ? window.SiteSearch.getLookFamilies() : ['Boots', 'Hats', 'Jeans', 'Apparel', 'Belts', 'Accessories'];
+      ? window.SiteSearch.getLookFamilies() : HoloUtil.DEFAULT_FAMILIES;
     var looks = [];
     var used = {};
     families.forEach(function (fam) {
@@ -1338,8 +1282,8 @@
     // matches sign-in / profile. Fall back to sensible TX defaults.
     var _ckR = (window.Persona && window.Persona.RACHEL) || {};
     var _ckLoc = ((window.Persona && window.Persona.PROFILE && window.Persona.PROFILE.location) || (GEN_BRAND ? '' : 'Austin, TX')).split(',');
-    var _ckName = _ckR.name || (GEN_BRAND ? '' : 'Rachel Morris');
-    var _ckEmail = _ckR.email || 'rmorris@example.com';
+    var _ckName = _ckR.name || (GEN_BRAND ? '' : HoloUtil.persona().name);
+    var _ckEmail = _ckR.email || HoloUtil.persona().email;
     var _ckCity = (_ckLoc[0] || (GEN_BRAND ? '' : 'Austin')).trim();
     var _ckState = (_ckLoc[1] || (GEN_BRAND ? '' : 'TX')).trim();
 
@@ -1946,7 +1890,7 @@
     var R = (window.Persona && window.Persona.RACHEL) || {};
     // Single fixed persona: always present as Rachel Morris regardless of the
     // email typed at sign-in (the stored identity may hold a derived name).
-    var name = R.name || 'Rachel Morris';
+    var name = R.name || HoloUtil.persona().name;
     var email = R.email || (identity && identity.email) || '';
     var avatarInitials = name.split(/\s+/).map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
     var wishlist = _wishlist || [];

@@ -381,11 +381,81 @@
       });
   }
 
+  // ─── Batched image jobs ──────────────────────────────────────
+  // One bounded-parallel runner shared by every photo generator
+  // (retail-cab-foundations.js x3, app-foundations.js). jobs = [{ id,
+  // generate: () => Promise<url|falsy> }]. Runs `batchSize` at a time, never
+  // rejects (a failed job just has no entry in the result), stops issuing new
+  // calls once opts.signal aborts. opts.sweep = true adds ONE extra pass over
+  // whatever is still missing (catches stragglers that exhausted the retry
+  // budget; capped at a single round so it can't starve the shared rate
+  // budget). opts.label, when set, logs per-job failures to the console.
+  // Resolves to { [id]: url } for the jobs that produced a url.
+  function runImageJobs(jobs, opts) {
+    opts = opts || {};
+    const batchSize = Math.max(1, opts.batchSize || 4);
+    const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : function () {};
+    const aborted = function () { return !!(opts.signal && opts.signal.aborted); };
+    const warn = function (msg, err) {
+      if (opts.label && window.console) console.warn("[" + opts.label + "] " + msg + " failed:", (err && err.message) || err);
+    };
+    const out = {};
+    const total = jobs.length;
+    let done = 0;
+
+    function attempt(job, tag) {
+      return Promise.resolve().then(job.generate)
+        .then(function (url) { if (url) out[job.id] = url; })
+        .catch(function (err) { warn(tag + job.id, err); });
+    }
+    function runBatch(start) {
+      if (aborted()) return Promise.resolve();
+      const slice = jobs.slice(start, start + batchSize);
+      if (!slice.length) return Promise.resolve();
+      return Promise.all(slice.map(function (job) {
+        return attempt(job, "").then(function () { done += 1; onProgress(done, total, job.id); });
+      })).then(function () { return runBatch(start + batchSize); });
+    }
+    function missingNow() { return jobs.filter(function (j) { return !out[j.id]; }); }
+    function sweepRound(round) {
+      const missing = missingNow();
+      if (!missing.length || aborted()) return Promise.resolve();
+      return Promise.all(missing.map(function (job) { return attempt(job, "retry " + round + " "); })).then(function () {
+        const still = missingNow();
+        if (!still.length || round >= 1 || aborted()) {
+          if (still.length && opts.label && window.console) {
+            console.warn("[" + opts.label + "] " + still.length + " of " + total + " missing after retry: " +
+              still.map(function (j) { return j.id; }).join(", "));
+          }
+          return;
+        }
+        return sleep(3000).then(function () { return sweepRound(round + 1); });
+      });
+    }
+    return runBatch(0)
+      .then(function () { return opts.sweep ? sweepRound(1) : undefined; })
+      .then(function () { return out; });
+  }
+
+  // Best-effort JSON parse of a model response (strips ```json fences, grabs
+  // the outermost object). Returns null on failure. Shared by the foundations.
+  function parseJson(text) {
+    if (!text) return null;
+    let t = String(text).trim();
+    const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fence) t = fence[1].trim();
+    const first = t.indexOf("{"), last = t.lastIndexOf("}");
+    if (first !== -1 && last !== -1) t = t.slice(first, last + 1);
+    try { return JSON.parse(t); } catch (e) { return null; }
+  }
+
   // ─── Public surface ──────────────────────────────────────────
   window.HOLO_GEMINI = {
     status: status,
     isConfigured: isConfigured,
     generate: generate,
     generateImage: generateImage,
+    runImageJobs: runImageJobs,
+    parseJson: parseJson,
   };
 })();

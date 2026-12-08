@@ -73,6 +73,28 @@
     { src: "../demo/assets/sf-icon.png",                 dest: "demo/assets/sf-icon.png",                 kind: "binary", optional: true },
   ];
 
+  // Retail CAB template file list, derived from compact lists instead of 55
+  // hand-written rows. test/brand-loader-sync.test.mjs fails when a file in
+  // demo-apps/retail-cab isn't registered here (so a new template file can't
+  // silently never ship). Add new files to the matching list below.
+  function retailCabTemplateFiles() {
+    const base = "../demo-apps/retail-cab/";
+    const styledLooks = ["bold-color", "bridal-moments", "coastal-grandmother", "denim-and-boots", "festival-ready", "mob-wife", "quiet-luxury", "ranch-ready", "rodeo-chic", "turquoise-and-fringe", "y2k-revival"];
+    const textFiles = [
+      "css/styles.css", "index.html",
+      "js/birthday-promo.js", "js/brand-config.js", "js/orders.js", "js/persona.js", "js/products.json", "js/router.js",
+      "js/search-engine.js", "js/search-overlay.js", "js/tour.js", "js/views.js", "js/web-curation-component.js",
+    ];
+    const files = [];
+    // Stock Cavender's photos (skipped on generated exports; see isStockRetailCabImage).
+    styledLooks.forEach(function (look) {
+      [1, 2, 3].forEach(function (n) { files.push("images/styled/" + look + "-" + n + ".jpg"); });
+    });
+    const out = files.map(function (f) { return { src: base + f, dest: f, kind: "binary" }; });
+    textFiles.forEach(function (f) { out.push({ src: base + f, dest: f, kind: "text" }); });
+    return out;
+  }
+
   // ── Demo-app template manifests (R5) ─────────────────────────
   // The two opt-in demo apps (clienteling + cimulate) live in /demo-apps.
   // Each is a self-contained static folder. On export we copy every file
@@ -109,54 +131,7 @@
     // need baking to local files so they don't expire. No `configName` —
     // buildAppPayload dispatches this id to buildRetailCabAppPayload instead.
     retailCab: {
-      files: [
-        { src: "../demo-apps/retail-cab/css/styles.css", dest: "css/styles.css", kind: "text" },
-        { src: "../demo-apps/retail-cab/images/styled/bold-color-1.jpg", dest: "images/styled/bold-color-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/bold-color-2.jpg", dest: "images/styled/bold-color-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/bold-color-3.jpg", dest: "images/styled/bold-color-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/bridal-moments-1.jpg", dest: "images/styled/bridal-moments-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/bridal-moments-2.jpg", dest: "images/styled/bridal-moments-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/bridal-moments-3.jpg", dest: "images/styled/bridal-moments-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/coastal-grandmother-1.jpg", dest: "images/styled/coastal-grandmother-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/coastal-grandmother-2.jpg", dest: "images/styled/coastal-grandmother-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/coastal-grandmother-3.jpg", dest: "images/styled/coastal-grandmother-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/denim-and-boots-1.jpg", dest: "images/styled/denim-and-boots-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/denim-and-boots-2.jpg", dest: "images/styled/denim-and-boots-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/denim-and-boots-3.jpg", dest: "images/styled/denim-and-boots-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/festival-ready-1.jpg", dest: "images/styled/festival-ready-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/festival-ready-2.jpg", dest: "images/styled/festival-ready-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/festival-ready-3.jpg", dest: "images/styled/festival-ready-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/mob-wife-1.jpg", dest: "images/styled/mob-wife-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/mob-wife-2.jpg", dest: "images/styled/mob-wife-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/mob-wife-3.jpg", dest: "images/styled/mob-wife-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/quiet-luxury-1.jpg", dest: "images/styled/quiet-luxury-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/quiet-luxury-2.jpg", dest: "images/styled/quiet-luxury-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/quiet-luxury-3.jpg", dest: "images/styled/quiet-luxury-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/ranch-ready-1.jpg", dest: "images/styled/ranch-ready-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/ranch-ready-2.jpg", dest: "images/styled/ranch-ready-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/ranch-ready-3.jpg", dest: "images/styled/ranch-ready-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/rodeo-chic-1.jpg", dest: "images/styled/rodeo-chic-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/rodeo-chic-2.jpg", dest: "images/styled/rodeo-chic-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/rodeo-chic-3.jpg", dest: "images/styled/rodeo-chic-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/turquoise-and-fringe-1.jpg", dest: "images/styled/turquoise-and-fringe-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/turquoise-and-fringe-2.jpg", dest: "images/styled/turquoise-and-fringe-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/turquoise-and-fringe-3.jpg", dest: "images/styled/turquoise-and-fringe-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/y2k-revival-1.jpg", dest: "images/styled/y2k-revival-1.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/y2k-revival-2.jpg", dest: "images/styled/y2k-revival-2.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/images/styled/y2k-revival-3.jpg", dest: "images/styled/y2k-revival-3.jpg", kind: "binary" },
-        { src: "../demo-apps/retail-cab/index.html", dest: "index.html", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/birthday-promo.js", dest: "js/birthday-promo.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/brand-config.js", dest: "js/brand-config.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/orders.js", dest: "js/orders.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/persona.js", dest: "js/persona.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/products.json", dest: "js/products.json", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/router.js", dest: "js/router.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/search-engine.js", dest: "js/search-engine.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/search-overlay.js", dest: "js/search-overlay.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/tour.js", dest: "js/tour.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/views.js", dest: "js/views.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/web-curation-component.js", dest: "js/web-curation-component.js", kind: "text" },
-      ],
+      files: retailCabTemplateFiles(),
     },
   };
 
@@ -2147,6 +2122,7 @@
     buildDemoZipPayload:     buildDemoZipPayload,
     encodeZip:               encodeZip,
     safeSlug:                safeSlug,
+    retailCabTemplateFiles:  retailCabTemplateFiles,
     collectAssetReferences:  collectAssetReferences,
     generateDemoIndexHtml:   generateDemoIndexHtml,
     generateDemoCss:         generateDemoCss,

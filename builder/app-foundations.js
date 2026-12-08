@@ -152,16 +152,10 @@
     ].filter(Boolean).join("\n");
   }
 
-  // Best-effort JSON parse of a model response (strips ```json fences).
+  // JSON parse of a model response — single implementation lives in
+  // gemini-client.js (HOLO_GEMINI.parseJson); resolved at call time.
   function parseJson(text) {
-    if (!text) return null;
-    let t = String(text).trim();
-    const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fence) t = fence[1].trim();
-    // Grab the outermost object if there's leading/trailing prose.
-    const first = t.indexOf("{"), last = t.lastIndexOf("}");
-    if (first !== -1 && last !== -1) t = t.slice(first, last + 1);
-    try { return JSON.parse(t); } catch (e) { return null; }
+    return global.HOLO_GEMINI.parseJson(text);
   }
 
   // Deterministic fallback foundation — used when Gemini is off/fails.
@@ -582,35 +576,30 @@
     const total = pending.length;
     return gen.isConfigured().then(function (ok) {
       if (!ok) { status("Image generation unavailable — keeping illustrated fallbacks.", 1); return images; }
-      let done = 0;
-      // Bounded-parallel waves (mirrors the Assets "Generate all" runBatch):
-      // BATCH images at a time so a run is ~BATCH× faster than one-at-a-time
-      // while staying well under the server's 30-req/60s rate limit. `frac`
-      // is this stage's own 0→1 (photos completed / total). If the caller
-      // aborts, we stop issuing new waves and return what we have.
-      // Callers may raise the wave size via opts.batch (Simple mode passes 8 to
-      // shave a wave off its ~12-image run); default 4 preserves the full
-      // builder's Assets "Generate all" behavior exactly.
+      // Bounded-parallel waves via the shared HOLO_GEMINI.runImageJobs (no
+      // straggler sweep here — failed ids fall back to SVG). BATCH images at a
+      // time stays well under the server's 30-req/60s rate limit; aborting stops
+      // further waves. Callers may raise the wave size via opts.batch (Simple
+      // mode passes 8 to shave a wave off its ~12-image run); default 4 preserves
+      // the full builder's Assets "Generate all" behavior exactly.
       const BATCH = Math.max(1, opts.batch || 4);
-      const genOne = function (p) {
-        return gen.generateImage({ prompt: photoPrompt(p, config, opts) })
-          .then(function (res) {
-            const url = (res && (res.url || res.signedUrl || res)) || null;
-            if (url && typeof url === "string") images[p.id] = url;
-          })
-          .catch(function () { /* leave this id to SVG fallback */ })
-          .then(function () {
-            done++;
-            status("Generating photo " + done + " of " + total + "…", done / total);
-          });
-      };
-      const runWave = function (start) {
-        if (aborted()) return Promise.resolve(); // cancelled — issue no further waves
-        const slice = pending.slice(start, start + BATCH);
-        if (!slice.length) return Promise.resolve();
-        return Promise.all(slice.map(genOne)).then(function () { return runWave(start + BATCH); });
-      };
-      return runWave(0).then(function () {
+      let done = 0;
+      return gen.runImageJobs(pending.map(function (p) {
+        return {
+          id: p.id,
+          generate: function () {
+            return gen.generateImage({ prompt: photoPrompt(p, config, opts) }).then(function (res) {
+              const url = (res && (res.url || res.signedUrl || res)) || null;
+              return (url && typeof url === "string") ? url : null;
+            });
+          },
+        };
+      }), {
+        batchSize: BATCH,
+        signal: signal,
+        onProgress: function (d) { done = d; status("Generating photo " + d + " of " + total + "…", d / total); },
+      }).then(function (made) {
+        Object.assign(images, made);
         if (aborted()) { status("Cancelled.", done / total); return images; }
         status("Generated " + Object.keys(images).length + " of " + products.length + " photos.", 1);
         return images;

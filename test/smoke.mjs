@@ -435,6 +435,11 @@ test("generateProductPhotos images every SKU in bounded-concurrency waves", asyn
     },
     console,
   };
+  // Real batching helper (shared runImageJobs lives in gemini-client.js).
+  const realG = { console, HOLO_AUTH: { authHeaders: () => Promise.resolve({}) } };
+  // eslint-disable-next-line no-new-func
+  new Function("window", "fetch", "console", readFileSync(join(ROOT, "builder/gemini-client.js"), "utf8"))(realG, () => Promise.reject(new Error("no fetch")), console);
+  gwin.HOLO_GEMINI.runImageJobs = realG.HOLO_GEMINI.runImageJobs;
   const src = readFileSync(join(ROOT, "builder/app-foundations.js"), "utf8");
   // eslint-disable-next-line no-new-func
   new Function("window", src)(gwin);

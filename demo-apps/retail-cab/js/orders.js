@@ -28,16 +28,10 @@
   function _cfg() { return window.BrandConfig || {}; }
   // Generated-build flag (chipFilterTable is emitted only by the config
   // generator; baked Cavender's has none). Gates neutral return wording.
-  var GEN_BRAND = !!_cfg().chipFilterTable;
+  var GEN_BRAND = HoloUtil.isGeneratedBrand();
   function _persona() { return _cfg().persona || {}; }
-  function personaEmail() {
-    var id = _persona().identity || {};
-    return id.email || 'shopper@example.com';
-  }
-  function personaFirstName() {
-    var id = _persona().identity || {};
-    return id.firstName || 'there';
-  }
+  function personaEmail() { return HoloUtil.persona().email; }
+  function personaFirstName() { return HoloUtil.persona().firstName; }
   function homeStore() {
     var scripted = _cfg().homeStore; // set only when the demo script names a pickup store
     if (scripted && String(scripted).trim()) return String(scripted).trim();

@@ -16,9 +16,9 @@
   var _brand = (window.BrandConfig && window.BrandConfig.brand) || {};
   var AGENT_NAME = _brand.agentName || 'Coco';
   var BRAND_NAME = _brand.name || "Cavender's";
-  // Generated-build flag (chipFilterTable is emitted only by the config
-  // generator; baked Cavender's has none). Gates neutral Help-agent wording.
-  var GEN_BRAND = !!(window.BrandConfig && window.BrandConfig.chipFilterTable);
+  // Generated-build flag (shared HoloUtil predicate; chipFilterTable is emitted only
+  // by the config generator, baked Cavender's has none). Gates neutral Help-agent wording.
+  var GEN_BRAND = HoloUtil.isGeneratedBrand();
   var AGENT_ROLE = _brand.agentRole || 'stylist';
   // Help Agent speaker label — brand-driven so it reskins with the generated
   // brand instead of showing "Cavender's Help".
@@ -28,12 +28,8 @@
   // falling back to the baked Cavender's persona only when neither exists —
   // so help-flow/checkout copy never shows Rachel Morris/rmorris@example.com
   // inside a generated brand's storefront.
-  function cocoPersonaIdentity() {
-    var p = (window.BrandConfig && window.BrandConfig.persona) || {};
-    return p.identity || (window.Persona && window.Persona.RACHEL) || {};
-  }
-  function cocoPersonaName() { return cocoPersonaIdentity().name || 'Rachel Morris'; }
-  function cocoPersonaEmail() { return cocoPersonaIdentity().email || 'rmorris@example.com'; }
+  function cocoPersonaName() { return HoloUtil.persona().name; }
+  function cocoPersonaEmail() { return HoloUtil.persona().email; }
 
   // Category words for copy that needs to name a few product types — travels
   // with the brand's own nav instead of a fixed Western-wear list.
@@ -346,17 +342,7 @@
     updateCartBadge();
   }
 
-  /**
-   * Route NTO CDN images through our server-side proxy to avoid
-   * Cloudflare 503s caused by cross-origin requests.
-   */
-  function proxyImg(url) {
-    if (!url) return '';
-    if (url.indexOf('northerntrailoutfitters.com') !== -1) {
-      return '/api/scrape/img-proxy?url=' + encodeURIComponent(url);
-    }
-    return url;
-  }
+  var proxyImg = HoloUtil.proxyImg; // shared helper (index.html HoloUtil)
 
   /**
    * Look up price from the product catalog for a given product name.
@@ -378,30 +364,7 @@
   /**
    * Renders a retail product recommendation card
    */
-  /**
-   * Category → icon for fallback placeholders (shared with views.js logic).
-   */
-  var _categoryIcons = {
-    'work boots': '🥾', 'booties': '👢', 'western boots': '👢', 'boots': '👢',
-    'felt hats': '🤠', 'straw hats': '👒', 'cowboy hats': '🤠', 'caps': '🧢', 'hats': '🤠',
-    'bootcut': '👖', 'slim': '👖', 'jeans': '👖',
-    'buckles': '🥇', 'belts': '🔗',
-    'western shirts': '👔', 'dresses': '👗', 'tops': '👚', 'apparel': '👚',
-    'wild rags': '🧣', 'bags': '👜', 'jewelry': '💠', 'accessories': '👜'
-  };
-
-  function curationCategoryIcon(category) {
-    // The Western-specific keys above never match a generated brand's own
-    // categories, so only the default emoji actually leaks — swap it for a
-    // brand-neutral one once a real generated catalog is loaded.
-    var fallbackIcon = cocoHasGeneratedBrand() ? '🛍️' : '🤠';
-    if (!category) return fallbackIcon;
-    var key = category.toLowerCase();
-    for (var k in _categoryIcons) {
-      if (key.indexOf(k) !== -1) return _categoryIcons[k];
-    }
-    return fallbackIcon;
-  }
+  var curationCategoryIcon = HoloUtil.categoryIcon; // shared table + neutral fallback
 
   function renderRetailProductRecs(product) {
     const card = document.createElement('div');
@@ -1735,10 +1698,7 @@
     budget:   ['Under $75', '$75–150', 'Splurge-worthy']
   };
 
-  function cocoHasGeneratedBrand() {
-    var bc = window.BrandConfig || {};
-    return !!((bc.navCategories && bc.navCategories.length) || (bc.trends && bc.trends.length));
-  }
+  function cocoHasGeneratedBrand() { return HoloUtil.hasBrandVocab(); }
 
   // Top catalog colors by frequency, Title-cased. Derived so the color chips
   // (and COLOR_ALIASES below) always match colors that actually exist in the
@@ -1973,8 +1933,8 @@
       }
     }
     if (/surprise|any|whatever|don'?t care|no preference/.test(q)) return 'any';
-    // Friendly color/stone words → a term that ACTUALLY appears in the baked
-    // Cavender's catalog's name/description text (there is no color field).
+    // Friendly color/stone words → a color term in the baked Cavender's catalog
+    // (matched against the stored colors[] field via HoloUtil.colorMatch).
     // For a generated brand, derivedCatalogColors() above (plus the
     // surprise-me catch-all just before this) is the only source of truth —
     // these Western-specific words (turquoise/saddle/suede/leather) would
@@ -2283,17 +2243,14 @@
     // gender items straight through. One filter here guarantees every path agrees.
     results = results.filter(function (p) { return !isOppositeGender(p); });
 
-    // Post-filter by detected stone/color (lives in name/description, not a
-    // field). Accuracy over count: when a color/stone is explicitly chosen we
+    // Post-filter by detected stone/color (stored colors[] first; text only when
+    // a product has no colors[]). Accuracy over count: when a color/stone is explicitly chosen we
     // ALWAYS narrow to the exact matches — even if that leaves only one or two —
     // rather than keeping off-color items to hit a target number. If nothing
     // matches, results goes empty and the caller shows a graceful "no match".
     if (it.color && it.color !== 'any') {
       var stone = it.color;
-      var stoneMatch = function (p) {
-        var d = ((p.description || '') + ' ' + (p.name || '')).toLowerCase();
-        return d.indexOf(stone) !== -1;
-      };
+      var stoneMatch = function (p) { return HoloUtil.colorMatch(p, stone); };
       results = results.filter(stoneMatch);
       // SiteSearch assembles results into family "look" rows, which can drop
       // most of a stone's inventory when it lives outside the lead family (e.g.
@@ -2341,8 +2298,7 @@
           if (seen[p.name] || _shownProducts.indexOf(p.name) !== -1) return false;
           if (isOppositeGender(p)) return false; // honor recipient/persona gender
           if (it.color && it.color !== 'any') {
-            var d = ((p.description || '') + ' ' + (p.name || '')).toLowerCase();
-            if (d.indexOf(it.color) === -1) return false;
+            if (!HoloUtil.colorMatch(p, it.color)) return false;
           }
           if (it.priceMax != null && (p.price || 0) > it.priceMax) return false;
           if (it.priceMin != null && (p.price || 0) < it.priceMin) return false;
@@ -2861,20 +2817,7 @@
     }));
   }
 
-  /**
-   * Escape HTML to prevent XSS. Safe for both element-body and attribute
-   * contexts — the textContent→innerHTML trick only escapes &, <, >, which
-   * leaves quote-based attribute breakouts (e.g. alt=" onerror=...") viable.
-   */
-  function escapeHtml(str) {
-    if (str == null) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+  var escapeHtml = HoloUtil.escapeHtml; // quote-safe shared helper
 
   /**
    * Clear the curation zone
@@ -3064,7 +3007,7 @@
         return;
       }
       // Single demo persona: any email signs in as Rachel Morris.
-      var rachel = (window.Persona && window.Persona.RACHEL) || { name: 'Rachel Morris', firstName: 'Rachel' };
+      var rachel = (window.Persona && window.Persona.RACHEL) || HoloUtil.persona();
       var identity = { email: email, name: rachel.name, firstName: rachel.firstName, memberSince: rachel.memberSince };
       setUserIdentity(identity);
       window.dispatchEvent(new CustomEvent('identity:changed', { detail: identity }));
@@ -3176,12 +3119,8 @@
   function loadProductCatalog() {
     if (_productCatalog) return Promise.resolve(_productCatalog);
     if (_productCatalogPromise) return _productCatalogPromise;
-    // Generated brands stash their catalog on window.__HOLO_PREVIEW_PRODUCTS
-    // (see brand-config.js) — prefer it so a ?holo= preview never falls back
-    // to the baked Cavender's catalog, mirroring search-engine.js/views.js/orders.js.
-    var fetchProducts = (Array.isArray(window.__HOLO_PREVIEW_PRODUCTS) && window.__HOLO_PREVIEW_PRODUCTS.length)
-      ? Promise.resolve(window.__HOLO_PREVIEW_PRODUCTS.slice())
-      : fetch((window.APP_BASE_PATH || '') + '/js/products.json').then(function (r) { return r.json(); });
+    // Shared loader (HoloUtil.loadCatalog): preview override first, else products.json.
+    var fetchProducts = HoloUtil.loadCatalog();
     _productCatalogPromise = fetchProducts
       .then(function (products) {
         _productCatalog = products;
