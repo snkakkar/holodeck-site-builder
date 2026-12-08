@@ -364,6 +364,34 @@
       render();
     }).catch(navFailed("Couldn't save before leaving. Returning to projects."));
   }
+  // Sign the opened project's "gcs:" tokens AFTER it is already interactive.
+  // signAssets patches only slots that still hold a token, in place on the live
+  // state (no clone, no commit(), so nothing is marked dirty and a save always
+  // re-tokenizes). A result for a superseded open is dropped; the re-render is
+  // deferred while the user is typing so a focused field isn't torn down.
+  function signInBackground(state, openTok) {
+    if (!state || typeof STORE.signAssets !== "function") return;
+    STORE.signAssets(state).then(function () {
+      if (openTok !== _openToken || app.state !== state || app.view !== "builder") return;
+      const repaint = function () {
+        if (openTok !== _openToken || app.state !== state || app.view !== "builder") return;
+        try { render(); } catch (e) { console.warn("[holo] repaint after signing failed:", e); }
+      };
+      const a = document.activeElement;
+      const typing = a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && a !== document.body;
+      if (typing) {
+        const once = function () { document.removeEventListener("focusout", once, true); setTimeout(repaint, 0); };
+        document.addEventListener("focusout", once, true);
+      } else repaint();
+    }).catch(function (err) { console.warn("[holo] background asset signing failed:", err); });
+  }
+  // Until an image's token is signed its src is a literal "gcs:..." (no request
+  // is made for that scheme); hide it rather than show a broken-image icon.
+  (function () {
+    const st = document.createElement("style");
+    st.textContent = 'img[src^="gcs:"]{visibility:hidden}';
+    document.head.appendChild(st);
+  })();
   function goBuilder(projectId) {
     const openTok = ++_openToken;
     function emergencyNormalizeState(raw) {
@@ -472,16 +500,13 @@
         goHome();
         return;
       }
-      // AI images persist as "gcs:" tokens; mint fresh signed URLs into the
-      // live state so the editor/preview can display them. signAssets never
-      // rejects — on failure it leaves tokens (renderer shows a placeholder).
-      return STORE.signAssets(state).then(function () {
-        if (openTok !== _openToken) return;
-        // Existing projects load straight from the store (bypassing
-        // VALIDATOR.importConfig), so apply the on-load migrations and open.
-        // If any legacy shape crashes that path, fall back to a sanitized open.
-        openStateOrRecover(state);
-      });
+      // Open immediately with the tokens as loaded; AI images persist as
+      // "gcs:" tokens and are signed in the background (signAssets never
+      // rejects). Existing projects load straight from the store (bypassing
+      // VALIDATOR.importConfig), so openStateOrRecover applies the on-load
+      // migrations, falling back to a sanitized open if a legacy shape crashes.
+      openStateOrRecover(state);
+      signInBackground(app.state, openTok);
     }).catch(function (err) {
       if (openTok !== _openToken) return;
       navFailed("That project couldn't be opened.")(err);
@@ -2377,7 +2402,7 @@
     ].filter(Boolean).join("\n");
     if (!context.trim()) return Promise.resolve();
 
-    return GEMINI.generate({ prompt: AI_PROMPT.getHelpAgentChatPrompt(context), jsonMode: true })
+    return GEMINI.generate({ prompt: AI_PROMPT.getHelpAgentChatPrompt(context), jsonMode: true, maxOutputTokens: 4096 })
       .then(function (text) {
         const cleaned = String(text).replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "");
         let data; try { data = JSON.parse(cleaned); } catch (_) { data = null; }
@@ -6428,7 +6453,7 @@
     const BATCH = 4;
     const fillOne = function (per) {
         const prompt = AI_PROMPT.getPersonaCopyPrompt(per, context);
-        return GEMINI.generate({ prompt: prompt, jsonMode: true })
+        return GEMINI.generate({ prompt: prompt, jsonMode: true, maxOutputTokens: 4096 })
           .then(function (text) {
             const cleaned = String(text).replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "");
             let data;
@@ -11454,7 +11479,11 @@
         return;
       }
       // Authenticated: lift legacy/local work, retry any dirty rows, land home.
-      onAuthenticated();
+      return onAuthenticated().catch(function () {
+        // Post-sign-in bootstrap failed: same recovery view as an init() failure.
+        app.view = "login";
+        render();
+      });
     }).catch(function () {
       // init() rejected (e.g. network failure during sign-in exchange): show sign-in, not a dead screen.
       app.view = "login";

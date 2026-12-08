@@ -1307,6 +1307,8 @@
   //  and right after generation (gemini-client → HOLO_ASSETS.remember).
   // ════════════════════════════════════════════════════════════
   const SIGN_API = "/api/asset/sign";
+  const SIGN_CHUNK = 100;   // matches the server's per-request cap
+  const SIGN_PARALLEL = 3;
   const _urlToToken = Object.create(null); // signed url → "gcs:ai/.."
 
   function rememberSigned(url, token) {
@@ -1509,21 +1511,30 @@
     const tokens = [];
     mapAssetValues(state, function (v) { const t = asToken(v); if (t) tokens.push(t); return undefined; });
     if (!tokens.length) return Promise.resolve(state);
-    const paths = tokens.map(tokenPath);
+    // De-dupe (a token can sit in several slots) so chunks carry unique paths.
+    const paths = tokens.map(tokenPath).filter(function (p, i, a) { return a.indexOf(p) === i; });
     // The sign endpoint is gated on the same JWT as the Data API; attach it.
     const auth = AUTH();
     const headersP = auth && auth.authHeaders ? auth.authHeaders() : Promise.resolve({});
-    return headersP
-      .then(function (authHeaders) {
-        return fetch(SIGN_API, {
-          method: "POST",
-          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders),
-          body: JSON.stringify({ paths: paths }),
-        });
-      })
-      .then(function (res) { return res.ok ? res.json() : { urls: {} }; })
-      .then(function (data) {
-        const urls = (data && data.urls) || {};
+    // One POST per <=SIGN_CHUNK paths (the server caps a request at 100 and
+    // silently drops the rest), up to SIGN_PARALLEL in flight; a failed chunk
+    // contributes nothing, so its tokens stay put (renderer shows a placeholder).
+    const fetchChunk = function (chunk) {
+      return headersP
+        .then(function (authHeaders) {
+          return fetch(SIGN_API, {
+            method: "POST",
+            headers: Object.assign({ "Content-Type": "application/json" }, authHeaders),
+            body: JSON.stringify({ paths: chunk }),
+          });
+        })
+        .then(function (res) { return res.ok ? res.json() : { urls: {} }; })
+        .then(function (data) { return (data && data.urls) || {}; });
+    };
+    return signInChunks(paths, SIGN_CHUNK, SIGN_PARALLEL, fetchChunk)
+      .then(function (urls) {
+        // Patch only slots that STILL hold a token (or stale signed url) —
+        // a slot the user replaced while signing was in flight is left alone.
         mapAssetValues(state, function (v) {
           const t = asToken(v);
           if (!t) return undefined;
@@ -1535,6 +1546,28 @@
         return state;
       })
       .catch(function () { return state; }); // network error → leave tokens
+  }
+
+  // Split `paths` into chunks of `size`, run fetchChunk(chunk) for each with at
+  // most `limit` in flight, and merge the resulting { path: url } maps. A
+  // chunk that rejects or returns junk is skipped (never rejects overall).
+  function signInChunks(paths, size, limit, fetchChunk) {
+    const chunks = [];
+    for (let i = 0; i < paths.length; i += size) chunks.push(paths.slice(i, i + size));
+    const merged = {};
+    let next = 0;
+    function worker() {
+      if (next >= chunks.length) return Promise.resolve();
+      const chunk = chunks[next++];
+      return Promise.resolve().then(function () { return fetchChunk(chunk); })
+        .then(function (urls) {
+          if (urls && typeof urls === "object") Object.keys(urls).forEach(function (k) { if (typeof urls[k] === "string") merged[k] = urls[k]; });
+        }, function () { /* chunk failed → its tokens stay */ })
+        .then(worker);
+    }
+    const workers = [];
+    for (let w = 0; w < Math.min(limit, chunks.length); w++) workers.push(worker());
+    return Promise.all(workers).then(function () { return merged; });
   }
 
   // ─── Sharing / presence public wrappers ───────────────────────
@@ -1632,6 +1665,7 @@
     loadProfile: loadProfile,
     saveProfile: saveProfile,
     signAssets: signAssets,
+    _signInChunks: signInChunks, // exposed for tests
     deleteProject: deleteProject,
     renameProject: renameProject,
     duplicateProject: duplicateProject,
