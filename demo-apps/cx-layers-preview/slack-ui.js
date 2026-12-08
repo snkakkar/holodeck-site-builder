@@ -15,10 +15,22 @@
   var root = document.getElementById("slack-root");
   if (!root) return;
 
-  var BOT = "ContentfulBot";
-  var CHANNEL = "cx-content-ops";
-  // Defaults for "create a new item" when the prompt names none (brand-appropriate retail copy).
-  var NEW_ITEM = { name: "Men's Roper Boot", copy: "Just in: a lightweight everyday roper with a cushioned footbed.", badge: "New" };
+  // Bot, channel, suggested prompts, translate target and the "new item" defaults come from the
+  // content layer data (CX.layers.content.data). These are the neutral fallbacks; the Western
+  // sample (standalone demo) supplies its own via contentful layer data.
+  var DEFAULT_PROMPTS = ["Add a new product to the homepage collection as a draft", "What are the top AEO recommendations?", "Send rec 1 to Contentful and schedule it", "Run the release now", "Translate the hero to Spanish", "What's pending review?"];
+  function cfg() {
+    var d = (CX.layers && CX.layers.content && CX.layers.content.data) || {}, sl = d.slack || {}, ni = d.newItem || {}, lc = d.locale || {};
+    return {
+      bot: sl.botName || "ContentfulBot", channel: sl.channel || "cx-content-ops",
+      prompts: Array.isArray(sl.suggestedPrompts) && sl.suggestedPrompts.length ? sl.suggestedPrompts : null,
+      item: { name: ni.name || "New arrival", copy: ni.marketingCopy || "Just in: a new addition to the range.", badge: ni.badge || "New" },
+      loc: { id: lc.id || "es", label: lc.label || "Spanish" }
+    };
+  }
+  function mentionRe(f) { return new RegExp("@" + cfg().bot.replace(/[^A-Za-z0-9]/g, "\\s*") , f); }
+  // Short language name for chat text ("Español" -> keep as given).
+  function locName() { return cfg().loc.label; }
 
   // ── icons (inline SVG, 24px grid) ──
   var ICONS = {
@@ -76,9 +88,10 @@
     marco: { name: "Marco Bellini", ini: "MB", c: 3 },
     tessa: { name: "Tessa Okafor", ini: "TO", c: 4 },
     dana: { name: "Dana Whitlock", ini: "DW", c: 5 },
-    bot: { name: BOT, ini: "C", c: "bot", app: true },
+    bot: { name: cfg().bot, ini: cfg().bot.charAt(0).toUpperCase(), c: "bot", app: true },
   };
   function avatar(who, extra) {
+    PEOPLE.bot.name = cfg().bot; PEOPLE.bot.ini = cfg().bot.charAt(0).toUpperCase();
     var p = PEOPLE[who] || PEOPLE.jr;
     return '<span class="sl-av sl-av-' + p.c + (extra ? " " + extra : "") + '" aria-hidden="true">' + esc(p.ini) + "</span>";
   }
@@ -92,11 +105,11 @@
       u.slack = {
         seq: 100, busy: false, thread: null, draft: "", tdraft: "", stick: true, stickT: true,
         msgs: [
-          { id: "m1", who: "pri", type: "join", ts: at(y, 13, 11), text: "joined #" + CHANNEL + ". Also, Marco Bellini and Tessa Okafor joined." },
+          { id: "m1", who: "pri", type: "join", ts: at(y, 13, 11), text: "joined #" + cfg().channel + ". Also, Marco Bellini and Tessa Okafor joined." },
           { id: "m2", who: "pri", type: "deleted", ts: at(d, 9, 5), reacts: [] },
         ],
         replies: [
-          { id: "r-a", parent: "m2", who: "bot", ts: at(d, 9, 6), text: "Weekly AEO snapshot refreshed in Palmata (simulated data)." },
+          { id: "r-a", parent: "m2", who: "bot", ts: at(d, 9, 6), text: CX.has && CX.has("palmata") ? "Weekly AEO snapshot refreshed in Palmata (simulated data)." : "Weekly content digest ready for review." },
           { id: "r-b", parent: "m2", who: "dana", ts: at(d, 9, 9), text: "Thanks, I'll pick up the quick wins this afternoon." },
         ],
       };
@@ -204,17 +217,20 @@
       tb("Link", "link") + tb("Numbered list", "ol") + tb("Bulleted list", "ul") + '<span class="sl-ib-sep"></span>' + tb("Quote", "bq") + tb("Code", "code") + tb("Code block", "codeblock") + "</div>" +
       '<textarea rows="1" data-focus-id="' + fid + '" aria-label="' + esc(placeholder) + '" placeholder="' + esc(placeholder) + '">' + esc(draft) + "</textarea>" +
       '<div class="sl-foot-row">' + tb("Attach", "plus") + tb("Formatting", "", "", "Aa") + tb("Emoji", "emoji") +
-      '<button type="button" class="sl-ib" data-act="at" data-form="' + fid + '" aria-label="Mention ' + BOT + '">' + ic("at", 16) + "</button>" +
+      '<button type="button" class="sl-ib" data-act="at" data-form="' + fid + '" aria-label="Mention ' + esc(cfg().bot) + '">' + ic("at", 16) + "</button>" +
       '<span class="sl-ib-sep"></span>' + tb("Video clip", "video") + tb("Audio clip", "mic") + '<span class="sl-ib-sep"></span>' + tb("Shortcuts", "slash") +
       '<span class="sl-fill"></span><button type="submit" class="sl-send' + (draft.trim() ? " is-ready" : "") + '" aria-label="Send message">' + ic("send", 16) + "</button></div></form>";
   }
 
   function suggestions(rep) {
-    var s = ["Add a new product to the homepage collection as a draft", "What are the top AEO recommendations?", "Send rec 1 to Contentful and schedule it", "Run the release now", "Translate the hero to Spanish", "What's pending review?"];
-    var cr = rep && rep.recommendations.filter(function (r) { return r.newEntry; })[0];
-    s.push("Draft a new page from rec " + (cr ? cr.id.replace(/\D/g, "") : "7"));
-    s.push("Create a plan first, then send rec 2 and schedule it");
-    return s;
+    var c = cfg(), s = (c.prompts || DEFAULT_PROMPTS).slice();
+    if (!c.prompts) s[4] = "Translate the hero to " + c.loc.label;
+    if (rep) {
+      var cr = rep.recommendations.filter(function (r) { return r.newEntry; })[0];
+      s.push("Draft a new page from rec " + (cr ? cr.id.replace(/\D/g, "") : "7"));
+      s.push("Create a plan first, then send rec 2 and schedule it");
+    } else s = s.filter(function (q) { return !isRecIntent(q); });   // no AEO report: hide rec prompts
+    return s.slice(0, 8);
   }
 
   function sidebarHtml(brand) {
@@ -227,17 +243,17 @@
       '<button type="button" class="sl-find" data-act="sim" data-what="Find a conversation">' + ic("search", 14) + "Find a conversation…</button>" +
       '<div class="sl-sb-scroll">' + row("threads", "Threads") + row("headphones", "Huddles") + row("send", "Drafts & sent") + row("dir", "Directories") + row("task", "2 tasks left") +
       '<div class="sl-sb-sep"></div>' + sec("Starred") + '<div class="sl-sb-hint">Drag and drop important stuff here</div>' +
-      sec("Channels") + ch("all-contentbot-dev") + ch("campaigns") + ch(CHANNEL, true) + ch("merch-launches") + ch("new-channel") + ch("seo-watch", false, true) +
+      sec("Channels") + ch("all-contentbot-dev") + ch("campaigns") + ch(cfg().channel, true) + ch("merch-launches") + ch("new-channel") + ch("seo-watch", false, true) +
       '<button type="button" class="sl-sb-row" data-act="sim" data-what="Add channels"><span class="sl-hash">+</span><span class="sl-t">Add channels</span></button>' +
       sec("Direct messages") + dm("marco", "invited you") + dm("tessa") + dm("dana") + dm("pri") + dm("jr", "you") +
       '<button type="button" class="sl-sb-row is-bold" data-act="sim" data-what="Invite people"><span class="sl-hash">+</span><span class="sl-t">Invite people</span></button>' +
-      sec("Agents & apps") + '<button type="button" class="sl-sb-row" data-act="sim" data-what="' + BOT + ' app"><span class="sl-mini-av sl-av-bot" aria-hidden="true">C</span><span class="sl-t">' + BOT + "</span></button>" +
+      sec("Agents & apps") + '<button type="button" class="sl-sb-row" data-act="sim" data-what="' + esc(cfg().bot) + ' app"><span class="sl-mini-av sl-av-bot" aria-hidden="true">' + esc(cfg().bot.charAt(0).toUpperCase()) + '</span><span class="sl-t">' + esc(cfg().bot) + "</span></button>" +
       "</div></aside>";
   }
 
   function render() {
     var s = ui(), rep = CX.report();
-    var brand = (rep && rep.brand) || "Storefront";
+    var brand = (rep && rep.brand) || CX.state.brandName || "Storefront";
 
     // snapshot focus + scroll so a re-render never loses what the user is doing
     var a = document.activeElement, focusId = null, selS = 0, selE = 0;
@@ -256,7 +272,7 @@
     var thread = s.thread ? find(s.thread) : null, th = "";
     if (thread) {
       var rs = repliesOf(thread.id);
-      th = '<aside class="sl-thread" aria-label="Thread"><div class="sl-th-head"><b>Thread</b><small>#' + CHANNEL + '</small><span class="sl-fill"></span><button type="button" class="sl-hbtn" data-act="close-thread" aria-label="Close thread">' + ic("close", 18) + "</button></div>" +
+      th = '<aside class="sl-thread" aria-label="Thread"><div class="sl-th-head"><b>Thread</b><small>#' + esc(cfg().channel) + '</small><span class="sl-fill"></span><button type="button" class="sl-hbtn" data-act="close-thread" aria-label="Close thread">' + ic("close", 18) + "</button></div>" +
         '<div class="sl-th-body">' + msgHtml(thread, true) + '<div class="sl-th-div">' + rs.length + " repl" + (rs.length === 1 ? "y" : "ies") + "</div>" +
         rs.map(function (r) { return msgHtml(r, true); }).join("") + typingHtml(thread) + "</div>" +
         composerHtml("thread", "Reply…", s.tdraft) + "</aside>";
@@ -276,14 +292,14 @@
         return '<button type="button" class="sl-nav-i' + (n[2] ? " is-on" : "") + '" data-act="sim" data-what="' + esc(n[1]) + '"><span class="sl-ico">' + ic(n[0], 18) + "</span>" + esc(n[1]) + "</button>";
       }).join("") + "</nav>" +
       sidebarHtml(brand) +
-      '<section class="sl-main" aria-label="#' + CHANNEL + '"><div class="sl-chead"><button type="button" class="sl-star" data-act="sim" data-what="Star channel" aria-label="Star channel">' + ic("star", 18) + '</button><h2 class="sl-cname" style="margin:0"># ' + CHANNEL + "</h2><span class=\"sl-fill\"></span>" +
+      '<section class="sl-main" aria-label="#' + esc(cfg().channel) + '"><div class="sl-chead"><button type="button" class="sl-star" data-act="sim" data-what="Star channel" aria-label="Star channel">' + ic("star", 18) + '</button><h2 class="sl-cname" style=margin:0"># ' + esc(cfg().channel) + "</h2><span class=\"sl-fill\"></span>" +
       '<span class="sl-members" aria-label="4 members">' + avatar("jr") + avatar("pri") + avatar("marco") + "4</span>" +
       '<button type="button" class="sl-hbtn is-bordered" data-act="sim" data-what="Huddle">' + ic("headphones", 16) + 'Huddle</button><button type="button" class="sl-hbtn" data-act="sim" data-what="Notifications" aria-label="Notifications">' + ic("bell", 18) + '</button><button type="button" class="sl-hbtn" data-act="sim" data-what="Search channel" aria-label="Search channel">' + ic("search", 18) + '</button><button type="button" class="sl-hbtn" data-act="sim" data-what="Channel menu" aria-label="Channel menu">' + ic("more", 18) + "</button></div>" +
       '<div class="sl-sim" role="note">Simulated Slack - no workspace is connected; Contentful MCP + Palmata MCP tool calls are mocked</div>' +
       '<div class="sl-ctabs"><span class="sl-ctab is-on">' + ic("dm", 14) + 'Messages</span><button type="button" class="sl-ctab" data-act="sim" data-what="Canvas">' + ic("canvas", 14) + 'Add canvas</button><button type="button" class="sl-ctab" data-act="sim" data-what="Add tab" aria-label="Add tab">' + ic("plus", 14) + "</button></div>" +
       '<div class="sl-msgs" role="log" aria-live="polite">' + out + "</div>" +
       '<div class="sl-sugs" role="group" aria-label="Suggested prompts">' + suggestions(rep).map(function (q) { return '<button type="button" class="sl-sug" data-act="suggest" data-q="' + esc(q) + '">' + esc(q) + "</button>"; }).join("") + "</div>" +
-      composerHtml("main", "Message #" + CHANNEL, s.draft) + "</section>" + th + "</div>";
+      composerHtml("main", "Message #" + cfg().channel, s.draft) + "</section>" + th + "</div>";
 
     // restore scroll
     var m2 = root.querySelector(".sl-msgs"), t2 = root.querySelector(".sl-th-body");
@@ -306,25 +322,44 @@
 
   // "Create a new item and put it in the homepage collection as a draft."
   function itemSpec(text) {
-    var raw = String(text).replace(/@contentfulbot/ig, " "), nm = null, mm;
+    var raw = String(text).replace(mentionRe("ig"), " "), nm = null, mm;
     if ((mm = raw.match(/["\u201c]([^"\u201d]{2,60})["\u201d]/))) nm = mm[1];
     else if ((mm = raw.match(/\b(?:called|named|titled)\s+(.+?)(?:\s+(?:and|to|in|on|as|with|for|at)\b|[.,!?;]|$)/i))) nm = mm[1];
     var sku = (raw.match(/\bsku\s*[:#]?\s*([A-Za-z0-9-]{3,24})/i) || [])[1];
-    return { name: (nm || NEW_ITEM.name).replace(/\s+/g, " ").trim().slice(0, 60), sku: sku || "", position: /\b(end|bottom|last)\b/i.test(raw) ? "end" : "start" };
+    return { name: (nm || cfg().item.name).replace(/\s+/g, " ").trim().slice(0, 60), sku: sku || "", position: /\b(end|bottom|last)\b/i.test(raw) ? "end" : "start" };
   }
 
-  function buildJob(text, rep) {
-    var t = text.toLowerCase().replace(/@contentfulbot/g, " ");
-    var wantPlan = /\bplan\b/.test(t);
-    var recs = rep.recommendations;
+  // Pure intent classifier (also exported as HOLO_CX_SLACK.matchIntent so the generators can
+  // vet suggested prompts). Returns newItem | translate | send | recommend | run | pending | unknown.
+  function classify(text) {
+    var t = String(text || "").toLowerCase().replace(mentionRe("ig"), " ");
     var isTranslate = /translat|spanish|\bes\b/.test(t);
     var isSend = /\b(send|schedule|draft|push|create|write)\b/.test(t);
     var m = t.match(/\b(?:rec(?:ommendation)?s?\s*#?\s*|#|r)(\d{1,2})\b/) || (isSend ? t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/) : null);
-    var recId = m ? "r" + parseInt(m[1], 10) : null;
-    var job;
+    var recId = m ? "r" + parseInt(m[1], 10) : null, kind = "unknown";
+    if (!recId && /\b(new|add|create|make|draft)\b/.test(t) && /\b(menu|product|item|dish|sku)\b/.test(t) && !isTranslate) kind = "newItem";
+    else if (isTranslate) kind = "translate";
+    else if (isSend && !(recId === null && /release now|run the release/.test(t))) kind = "send";
+    else if (/recommend|aeo|quick win|\btop\b|what should/.test(t)) kind = "recommend";
+    else if (/\b(run|publish|go live)\b|release now/.test(t)) kind = "run";
+    else if (/pending|review|waiting|status/.test(t)) kind = "pending";
+    return { kind: kind, t: t, recId: recId, isTranslate: isTranslate, isSend: isSend };
+  }
+  // Intents that need the AEO report (rec N, top recommendations, plans built from recs).
+  function isRecIntent(text) {
+    var c = classify(text);
+    return c.kind === "send" || c.kind === "recommend";
+  }
 
-    if (!recId && /\b(new|add|create|make|draft)\b/.test(t) && /\b(menu|product|item|dish|sku)\b/.test(t) && !isTranslate) {
-      var sp = itemSpec(text), consult = /palmata|aeo|report|insight/.test(t);
+  function buildJob(text, rep) {
+    var cl = classify(text), t = cl.t, recId = cl.recId, isTranslate = cl.isTranslate, isSend = cl.isSend;
+    var wantPlan = /\bplan\b/.test(t);
+    var recs = rep ? rep.recommendations : [];
+    var job, L10 = cfg().loc;
+    if ((cl.kind === "send" || cl.kind === "recommend") && !rep) return { say: "No AEO report in this build, so I can't work from recommendations. I can still create a draft item, translate, show what's pending review or run the release." };
+
+    if (cl.kind === "newItem") {
+      var sp = itemSpec(text), consult = !!rep && /palmata|aeo|report|insight/.test(t);
       var iplan = ["Create a new `ProductRef` draft: " + sp.name, "Add it to the homepage collection (" + (sp.position === "end" ? "last" : "first") + "), as a draft"];
       var isteps = [];
       if (consult) {
@@ -332,7 +367,7 @@
         isteps.push({ name: "palmata.getReport", args: "{ view: \"summary\" }", run: function () { return rep.recommendations.length + " recommendations on file (simulated)"; } });
       }
       isteps.push({ name: "contentful.createDraftProduct", args: '{ name: "' + sp.name + '", collectionId: "collection", position: "' + sp.position + '"' + (sp.sku ? ', sku: "' + sp.sku + '"' : "") + ", status: \"draft\" }", run: function (c) {
-        var r = CX.actions.createDraftProduct({ name: sp.name, marketingCopy: NEW_ITEM.copy, badge: NEW_ITEM.badge, sku: sp.sku || undefined, collectionId: "collection", position: sp.position }, BOT);
+        var r = CX.actions.createDraftProduct({ name: sp.name, marketingCopy: cfg().item.copy, badge: cfg().item.badge, sku: sp.sku || undefined, collectionId: "collection", position: sp.position }, cfg().bot);
         c.prod = r.product; c.coll = r.collection;
         return "draft saved: " + CX.store.titleOf(r.product) + ", added to " + CX.store.titleOf(r.collection);
       } });
@@ -340,19 +375,19 @@
         var L = window.HOLO_CONTENT_MOCK.STATUS_LABEL, ct = CX.store.titleOf(c.coll), ptitle = CX.store.titleOf(c.prod);
         return {
           text: "Done. I created *" + ptitle + "* as an unpublished draft and added it " + (sp.position === "end" ? "to the end of" : "to the top of") + " the homepage collection (" + ct + "). Nothing is live on the storefront until it is approved and published.",
-          card: { title: "Draft created", rows: [["Item", ptitle], ["Status", L[c.prod.status] || "Draft"], ["Collection", ct + " (draft)"], ["Position", sp.position === "end" ? "Last" : "First"], ["SKU", sp.sku || "Not bound yet"], ["On storefront", "Not live"]], note: "Created as " + BOT + " using your permissions. Review, then publish from Contentful." },
+          card: { title: "Draft created", rows: [["Item", ptitle], ["Status", L[c.prod.status] || "Draft"], ["Collection", ct + " (draft)"], ["Position", sp.position === "end" ? "Last" : "First"], ["SKU", sp.sku || "Not bound yet"], ["On storefront", "Not live"]], note: "Created as " + cfg().bot + " using your permissions. Review, then publish from Contentful." },
           chips: [{ label: "Open draft in Contentful", entry: c.prod.id }]
         };
       } };
-    } else if (isTranslate) {
-      job = { plan: ["Read the hero entry from Contentful", "Translate its localized fields to Spanish (es) as a draft"], steps: [
-        { name: "contentful.translate", args: '{ entry: "hero", locale: "es" }', run: function (c) {
-          return CX.actions.translate("hero", "es", BOT).then(function (res) { c.changed = res.changed || []; return c.changed.length ? c.changed.length + " field(s) translated: " + c.changed.join(", ") : "already has Spanish values"; });
+    } else if (cl.kind === "translate") {
+      job = { plan: ["Read the hero entry from Contentful", "Translate its localized fields to " + L10.label + " (" + L10.id + ") as a draft"], steps: [
+        { name: "contentful.translate", args: '{ entry: "hero", locale: "' + L10.id + '" }', run: function (c) {
+          return CX.actions.translate("hero", L10.id, cfg().bot).then(function (res) { c.changed = res.changed || []; return c.changed.length ? c.changed.length + " field(s) translated: " + c.changed.join(", ") : "already has " + L10.label + " values"; });
         } }],
         finish: function (c) {
-          return { text: c.changed.length ? "Translated the hero (" + c.changed.join(", ") + ") to Spanish as a draft. Promo and nav still fall back to en-US. Switch the locale to `es` to see it." : "The hero already has Spanish values.", chips: [{ label: "Open in Contentful", entry: "hero" }] };
+          return { text: c.changed.length ? "Translated the hero (" + c.changed.join(", ") + ") to " + L10.label + " as a draft. Promo and nav still fall back to en-US. Switch the locale to `" + L10.id + "` to see it." : "The hero already has " + L10.label + " values.", chips: [{ label: "Open in Contentful", entry: "hero" }] };
         } };
-    } else if (isSend && !(recId === null && /release now|run the release/.test(t))) {
+    } else if (cl.kind === "send") {
       var id = recId || "r1", rec = CX.recById(id);
       if (!rec) return { say: "I couldn't find recommendation " + (recId ? recNum(recId) : "") + ". Available: " + recs.map(function (r) { return recNum(r.id); }).join(", ") + "." };
       var sched = /schedule|release|publish|go live/.test(t), runNow = /run (the )?release|release now|publish|go live/.test(t) && sched;
@@ -360,23 +395,23 @@
       var plan = ["Fetch rec " + n + " (" + GROUP_LABEL[grp].toLowerCase() + ") from Palmata", (rec.newEntry ? "Create a new `" + rec.type + "` draft" : "Update the existing `" + rec.type + "` entry as a draft") + " in Contentful"];
       var steps = [
         { name: "palmata.getRecommendation", args: '{ id: "' + id + '" }', run: function () { return "“" + rec.title + "”"; } },
-        { name: "contentful.upsertEntry", args: '{ type: "' + rec.type + '", status: "draft"' + (rec.newEntry ? ", create: true" : "") + " }", run: function (c) { var e = CX.actions.sendRec(id, BOT); c.entryId = e.id; return "draft saved: " + CX.store.titleOf(e); } }];
+        { name: "contentful.upsertEntry", args: '{ type: "' + rec.type + '", status: "draft"' + (rec.newEntry ? ", create: true" : "") + " }", run: function (c) { var e = CX.actions.sendRec(id, cfg().bot); c.entryId = e.id; return "draft saved: " + CX.store.titleOf(e); } }];
       if (sched) {
         plan.push("Request review", "Approve (demo shortcut; a human would normally approve)", "Add it to the open release");
         steps.push(
-          { name: "contentful.requestReview", args: function (c) { return '{ id: "' + c.entryId + '" }'; }, run: function (c) { CX.actions.review(c.entryId, BOT); return "status: Needs review"; } },
-          { name: "contentful.approve", args: function (c) { return '{ id: "' + c.entryId + '" }'; }, run: function (c) { CX.actions.approve(c.entryId, BOT); return "status: Ready to publish"; } },
-          { name: "contentful.addToRelease", args: function (c) { return '{ id: "' + c.entryId + '" }'; }, run: function (c) { c.release = CX.actions.addToRelease(c.entryId, BOT); return "added to “" + c.release.name + "”"; } });
+          { name: "contentful.requestReview", args: function (c) { return '{ id: "' + c.entryId + '" }'; }, run: function (c) { CX.actions.review(c.entryId, cfg().bot); return "status: Needs review"; } },
+          { name: "contentful.approve", args: function (c) { return '{ id: "' + c.entryId + '" }'; }, run: function (c) { CX.actions.approve(c.entryId, cfg().bot); return "status: Ready to publish"; } },
+          { name: "contentful.addToRelease", args: function (c) { return '{ id: "' + c.entryId + '" }'; }, run: function (c) { c.release = CX.actions.addToRelease(c.entryId, cfg().bot); return "added to “" + c.release.name + "”"; } });
         if (runNow) {
           plan.push("Run the release");
-          steps.push({ name: "contentful.runRelease", args: '{ clock: "demo" }', run: function (c) { var r = CX.actions.runRelease(BOT); c.ran = r; return r.entryIds.length + " entr" + (r.entryIds.length === 1 ? "y" : "ies") + " published"; } });
+          steps.push({ name: "contentful.runRelease", args: '{ clock: "demo" }', run: function (c) { var r = CX.actions.runRelease(cfg().bot); c.ran = r; return r.entryIds.length + " entr" + (r.entryIds.length === 1 ? "y" : "ies") + " published"; } });
         }
       }
       job = { plan: plan, steps: steps, finish: function (c) {
         var tail = c.ran ? "Release “" + c.ran.name + "” ran, so it is live on the storefront." : c.release ? "Added it to “" + c.release.name + "” for " + new Date(c.release.date).toDateString() + ". Nothing is live until the release runs." : "I left it as a draft for review. Nothing is live yet.";
         return { text: (rec.newEntry ? "Created a new draft, *" : "Updated the draft for *") + rec.title + "*. " + tail, chips: [{ label: "Open in Contentful", entry: c.entryId }] };
       } };
-    } else if (/recommend|aeo|quick win|\btop\b|what should/.test(t)) {
+    } else if (cl.kind === "recommend") {
       var top = /\btop\b|quick win/.test(t);
       job = { plan: ["Read the AEO recommendations from Palmata", "Group them: update / create / counter, ranked by impact over effort"], steps: [
         { name: "palmata.getRecommendations", args: '{ sort: "impact/effort", groupBy: "action" }', run: function () { return recs.length + " recommendations"; } }],
@@ -391,11 +426,11 @@
           });
           return { text: out.join("\n") };
         } };
-    } else if (/\b(run|publish|go live)\b|release now/.test(t)) {
+    } else if (cl.kind === "run") {
       job = { plan: ["Find the scheduled release", "Run it (demo clock) and publish its entries"], steps: [
-        { name: "contentful.runRelease", args: '{ clock: "demo" }', run: function (c) { var r = CX.actions.runRelease(BOT); c.ran = r; return r.entryIds.length + " entr" + (r.entryIds.length === 1 ? "y" : "ies") + " published"; } }],
+        { name: "contentful.runRelease", args: '{ clock: "demo" }', run: function (c) { var r = CX.actions.runRelease(cfg().bot); c.ran = r; return r.entryIds.length + " entr" + (r.entryIds.length === 1 ? "y" : "ies") + " published"; } }],
         finish: function (c) { return { text: "Release “" + c.ran.name + "” ran, with " + c.ran.entryIds.length + " entr" + (c.ran.entryIds.length === 1 ? "y" : "ies") + " published. The storefront now shows the new copy.", chips: [{ label: "Open in Contentful" }, { label: "View storefront", to: "storefront" }] }; } };
-    } else if (/pending|review|waiting|status/.test(t)) {
+    } else if (cl.kind === "pending") {
       job = { plan: ["List entries that are not published yet"], steps: [
         { name: "contentful.listEntries", args: '{ status: ["draft","inReview","approved","scheduled"] }', run: function (c) { c.items = CX.store.listEntries().filter(function (x) { return x.status !== "published"; }); return c.items.length + " entries"; } }],
         finish: function (c) {
@@ -403,7 +438,7 @@
           return { text: c.items.length ? c.items.map(function (x) { return "• " + CX.store.titleOf(x) + " — " + L[x.status]; }).join("\n") : "Nothing pending. Everything is published.", chips: c.items.length ? [{ label: "Open in Contentful", entry: c.items[0].id }] : null };
         } };
     } else {
-      return { say: "I can create a new product as a draft in the homepage collection, list AEO recommendations (update / create / counter), send any `rec N` to Contentful and schedule it, draft a new page from a create-type rec, run the release, translate the hero to Spanish, or show what's pending review. Add \"plan first\" and I'll outline the steps before running them." };
+      return { say: "I can create a new product as a draft in the homepage collection, " + (rep ? "list AEO recommendations (update / create / counter), send any `rec N` to Contentful and schedule it, draft a new page from a create-type rec, " : "") + "run the release, translate the hero to " + L10.label + ", or show what's pending review. Add \"plan first\" and I'll outline the steps before running them." };
     }
     if (!wantPlan) job.plan = null;
     return job;
@@ -425,7 +460,7 @@
 
   function execute(top, ackMsg, text) {
     var s = ui(), rep = CX.report();
-    if (!rep) {
+    if (!rep && !CX.state.ready) {
       s.busy = true; top.typing = true; render();
       delay(700).then(function () { top.typing = false; s.busy = false; post(top, { text: "The storefront is still loading. Try again in a moment." }); });
       return;
@@ -464,14 +499,14 @@
     var s = ui();
     text = String(text || "").trim();
     if (!text) return;
-    if (s.busy) { CX.toast(BOT + " is still working on the last request."); return; }
+    if (s.busy) { CX.toast(cfg().bot + " is still working on the last request."); return; }
     var top, msg;
     if (parentId) {
       top = find(parentId);
       msg = { id: nid(), parent: top.id, who: "jr", ts: Date.now(), text: text };
       s.replies.push(msg); s.tdraft = "";
     } else {
-      if (!/@contentfulbot/i.test(text)) text = "@" + BOT + " " + text;
+      if (!mentionRe("i").test(text)) text = "@" + cfg().bot + " " + text;
       top = { id: nid(), who: "jr", ts: Date.now(), text: text, reacts: [] };
       s.msgs.push(top); msg = top; s.draft = "";
     }
@@ -497,7 +532,7 @@
     else if (act === "suggest") submit(b.getAttribute("data-q"), null);
     else if (act === "at") {
       var main = b.getAttribute("data-form") === "main", key = main ? "draft" : "tdraft";
-      if (!/@contentfulbot/i.test(s[key])) s[key] = "@" + BOT + " " + s[key];
+      if (!mentionRe("i").test(s[key])) s[key] = "@" + cfg().bot + " " + s[key];
       render();
       var ta = root.querySelector('[data-focus-id="' + (main ? "main" : "thread") + '"]');
       if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
@@ -540,5 +575,6 @@
     }).observe(root.parentNode, { attributes: true, attributeFilter: ["class"] });
   }
 
-  CX.register("slack", { render: render });
+  window.HOLO_CX_SLACK = { matchIntent: function (text) { return classify(text).kind; }, isRecIntent: isRecIntent };
+  CX.register("slack", { label: "Slack", order: 30, rootId: "slack-root", layer: "content", render: render });
 })();

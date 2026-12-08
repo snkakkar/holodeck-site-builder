@@ -440,5 +440,15 @@
     return api;
   }
 
-  global.HOLO_CONTENT_MOCK = { create: create, DEFAULT_LOCALE: DEFAULT_LOCALE, LOCALES: LOCALES, STATUS_LABEL: STATUS_LABEL };
+  // Replaces the locale list in place (so every holder of M.LOCALES sees it). en-US stays first/default.
+  function setLocales(list) {
+    var out = [{ id: DEFAULT_LOCALE, label: "English (US)" }];
+    (Array.isArray(list) ? list : []).forEach(function (l) {
+      if (l && l.id && String(l.id) !== DEFAULT_LOCALE && !out.some(function (x) { return x.id === String(l.id); })) out.push({ id: String(l.id), label: String(l.label || l.id) });
+    });
+    if (out.length < 2) out.push({ id: "es", label: "Español" });
+    LOCALES.length = 0; out.forEach(function (l) { LOCALES.push(l); });
+    return LOCALES;
+  }
+  global.HOLO_CONTENT_MOCK = { create: create, DEFAULT_LOCALE: DEFAULT_LOCALE, LOCALES: LOCALES, STATUS_LABEL: STATUS_LABEL, setLocales: setLocales };
 })(window);

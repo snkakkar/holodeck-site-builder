@@ -549,6 +549,7 @@
       window.CX_STOREFRONT = {
         get brandName() { return ((window.BrandConfig && window.BrandConfig.brand) || {}).name || "Cavender's"; },
         get copy() { return (window.BrandConfig && window.BrandConfig.copy) || {}; },
+        get content() { return (window.BrandConfig && window.BrandConfig.content) || null; },
         render: function () { if (window.Router && window.Router.render) window.Router.render(); },
         ready: new Promise(function (res) { _cxResolve = res; })
       };

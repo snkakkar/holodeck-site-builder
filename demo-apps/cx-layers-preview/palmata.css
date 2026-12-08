@@ -336,3 +336,5 @@ button.pm-chip:hover { background: var(--pm-soft); }
 .pm-cbs { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
 .pm-cb { font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.35rem; }
 .pm-modal-f { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
+
+.pm-simbanner { background: var(--pm-amber-bg); border: 1px solid var(--pm-amber-line); border-radius: 8px; padding: .375rem .8rem; font-size: .8rem; margin-bottom: .75rem; }

@@ -41,4 +41,4 @@ Generated vs baked is still inferred: `HoloUtil.isGeneratedBrand()` (chipFilterT
 ## CX hooks (additive, no visual effect)
 Attributes: `data-cx-root` (#app-root), `data-cx-slot` = banner | nav | hero | hero.actions | featured-grid, `data-cx-field` = banner.message | brand.name | hero.title | hero.subtitle | legal | signin.badge, `data-cx-sku` on every `.product-card`.
 
-`window.CX_STOREFRONT = { brandName, copy, render(), ready }` — `ready` resolves after all storefront scripts load.
+`window.CX_STOREFRONT = { brandName, copy, content, render(), ready }` — `ready` resolves after all storefront scripts load. `content` is `BrandConfig.content` (content-layer data) or null.

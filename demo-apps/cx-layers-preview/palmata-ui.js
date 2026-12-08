@@ -1,6 +1,6 @@
 // ════════════════════════════════════════════════════════════════
 //  PALMATA SKIN (SIMULATED) — answer-engine analytics UI modelled on the real
-//  product's layout. Every number comes from window.CX.report() (aeo-fixture.js);
+//  product's layout. Every number comes from window.CX.report() (aeo-core.js);
 //  nothing here talks to a real Palmata account. Registers as "palmata".
 //  Sub-routes (CX.state.ui.palmata.route): brand | strategic | topics | topic |
 //  prompt | sources | actions.
@@ -8,8 +8,9 @@
 (function () {
   "use strict";
   var CX = window.CX, e = CX.esc;
-  var F = window.HOLO_AEO_FIXTURE, M = window.HOLO_CONTENT_MOCK;
+  var F = window.HOLO_AEO, M = window.HOLO_CONTENT_MOCK;   // M is absent when only the AEO layer is present
   var root = document.getElementById("palmata-root");
+  if (!CX || !F || !root) return;
   var FOOT = "Investigation and content by AI agents - verify before taking action";
   var orig = {};   // recId -> pristine copy of rec.after (for Reset)
 
@@ -323,7 +324,7 @@
   var FIELD = { heading: "Heading", body: "Body", ctaLabel: "Button label", marketingCopy: "Product copy", badge: "Badge", message: "Message", title: "Title", label: "Label", tone: "Tone", name: "Internal name", slug: "Slug", summary: "Summary" };
   function beforeOf(rec, key) {
     if (rec.newEntry) return "";
-    var id = CX.recEntryId(rec), en = id && CX.store.getEntry(id);
+    var id = CX.recEntryId && CX.recEntryId(rec), en = id && M && CX.has("contentful") && CX.store.getEntry(id);
     if (en) { var rv = CX.store.resolve(en, key, "published", M.DEFAULT_LOCALE); if (rv && rv.value != null) return String(rv.value); }
     return rec.before && rec.before[key] != null ? String(rec.before[key]) : "";
   }
@@ -364,7 +365,7 @@
     return h;
   }
   function actionCard(u, rec, r) {
-    var open = !!u.open[rec.id], sent = CX.state.sent[rec.id];
+    var open = !!u.open[rec.id], sent = CX.state.sent[rec.id], canSend = CX.has("sendRec");
     var qw = rec.kind === "quickWin";
     var h = '<div class="pm-acard' + (open ? " is-open" : "") + '"><div class="pm-ahead"><span class="pm-radio' + (sent ? " on" : "") + '" aria-hidden="true"></span><div class="pm-amain">' +
       '<button type="button" class="pm-atitle"' + A("aopen", rec.id) + ' aria-expanded="' + open + '">' + e(rec.title) + "</button>" +
@@ -384,9 +385,9 @@
         (rest.length ? '<div class="pm-neginf neu">Other prompts (' + rest.length + ")</div>" + rest.map(prow).join("") : "") +
         '<div class="pm-lab">Competitors</div><div class="pm-chips">' + rec.competitors.map(function (c) { return '<span class="pm-chip purple">' + e(c) + "</span>"; }).join("") + "</div></div>" +
         simPanel(u, rec, r) +
-        '<div class="pm-cta">' + (sent ? '<span class="pm-draft">' + ic("check", 15) + 'Draft created - <button type="button"' + A("viewdraft", rec.id) + ">View in Contentful</button></span>" :
+        (canSend ? '<div class="pm-cta">' + (sent ? '<span class="pm-draft">' + ic("check", 15) + 'Draft created - <button type="button"' + A("viewdraft", rec.id) + ">View in Contentful</button></span>" :
           '<button type="button" class="pm-primary"' + A("send", rec.id) + ">Send to Contentful</button>") +
-        '<span class="pm-simnote">Simulated action — creates a draft in the mock Contentful space only.</span></div>';
+        '<span class="pm-simnote">Simulated action — creates a draft in the mock Contentful space only.</span></div>' : '<div class="pm-cta"><span class="pm-simnote">Simulated, illustrative data. Recommended copy only; nothing is applied to a site.</span></div>');
     }
     return h + "</div>";
   }
@@ -398,7 +399,7 @@
     var list = recs.filter(function (x) { return (u.actTab === "all" || (u.actTab === "qw" ? x.kind === "quickWin" : x.kind === "strategic")) && matchesFilter(u.actFilter, x.title + " " + x.pages.join(" ")); });
     list.sort(function (a, b) { return u.actSort === "effort" ? a.effort - b.effort : b.impact - a.impact || a.effort - b.effort; });
     var h = '<p class="pm-sub" style="margin-top:0">Prioritized actions to improve how AI perceives your brand, grounded in audit evidence. Sorted by simulated impact or effort.</p>' +
-      '<div class="pm-eyelab">Overview</div><div class="pm-over"><span>' + r.prompts.length + " prompts run</span><span class=\"sep\"></span><span>" + improved + " improved</span><span class=\"sep\"></span><span>" + sentN + "/" + recs.length + " sent to Contentful</span><span class=\"sep\"></span>" + metrics(avgB, avgA, avgA - avgB) + "</div>" +
+      '<div class="pm-eyelab">Overview</div><div class="pm-over"><span>' + r.prompts.length + " prompts run</span><span class=\"sep\"></span><span>" + improved + " improved</span>" + (CX.has("sendRec") ? "<span class=\"sep\"></span><span>" + sentN + "/" + recs.length + " sent to Contentful</span>" : "") + "<span class=\"sep\"></span>" + metrics(avgB, avgA, avgA - avgB) + "</div>" +
       '<div class="pm-tabs" role="tablist">' + [["all", "All"], ["qw", "Quick Wins (" + qw + ")"], ["st", "Strategic (" + st + ")"]].map(function (t) { return '<button type="button" role="tab" aria-selected="' + (u.actTab === t[0]) + '" class="pm-tab' + (u.actTab === t[0] ? " is-on" : "") + '"' + A("acttab", t[0]) + ">" + e(t[1]) + "</button>"; }).join("") + "</div>" +
       '<div class="pm-row"><label class="pm-search">' + ic("search", 15) + '<input type="search" aria-label="Filter actions" placeholder="Filter..." value="' + e(u.actFilter) + '"' + A("actfilter", "", ' data-input="1"') + "></label>" +
       '<label class="pm-row" style="gap:.375rem;font-size:.8125rem;white-space:nowrap">Sort by: <select class="pm-select" aria-label="Sort actions"' + A("actsort", "") + '><option value="impact"' + (u.actSort === "impact" ? " selected" : "") + '>Simulated Impact</option><option value="effort"' + (u.actSort === "effort" ? " selected" : "") + ">Effort</option></select></label></div>";
@@ -418,13 +419,17 @@
     function cb(kind, name) { return '<label class="pm-cb"><input type="checkbox"' + (d[kind][name] ? " checked" : "") + A("newcb", kind + ":" + name) + "> " + e(name) + "</label>"; }
     return '<div class="pm-modal-bg"><div class="pm-modal" role="dialog" aria-modal="true" aria-labelledby="pm-new-t"><h2 id="pm-new-t">New report</h2>' +
       '<p class="pm-sub">Steer the next simulated run. Nothing is sent anywhere; the focus is applied to this preview.</p>' +
-      '<label class="pm-lab" for="pm-new-text">Focus (optional)</label><textarea id="pm-new-text" rows="3" placeholder="e.g. Focus on work boots and kids sizing"' + A("newtext", "", ' data-input="1"') + ">" + e(d.text) + "</textarea>" +
+      '<label class="pm-lab" for="pm-new-text">Focus (optional)</label><textarea id="pm-new-text" rows="3" placeholder="e.g. Focus on a product line or audience"' + A("newtext", "", ' data-input="1"') + ">" + e(d.text) + "</textarea>" +
       '<div class="pm-lab">Topics</div><div class="pm-cbs">' + r.topicList.map(function (t) { return cb("topics", t.name); }).join("") + "</div>" +
       '<div class="pm-lab">Competitors</div><div class="pm-cbs">' + r.competitors.slice(0, 6).map(function (c) { return cb("comps", c); }).join("") + "</div>" +
       '<div class="pm-modal-f"><button type="button" class="pm-ghost"' + A("newclose", "") + '>Cancel</button><button type="button" class="pm-primary"' + A("newrun", "") + (u.newRunning ? " disabled" : "") + ">" + (u.newRunning ? '<span class="pm-spin" aria-hidden="true"></span>Running' : "Run report") + "</button></div></div></div>";
   }
 
   // ── render (idempotent; preserves scroll + focus) ──
+  // Always-visible honesty label (and the template-defaults notice when no AI built the data).
+  function simBanner(r) {
+    return '<div class="pm-simbanner" role="note"><b>' + e(F.SIMULATED_LABEL) + "</b>" + (r.usingTemplate ? " · Template defaults — generated without AI." : "") + "</div>";
+  }
   var lastKey = "";
   function render() {
     var r = rep();
@@ -438,7 +443,7 @@
     var ae = document.activeElement, fid = ae && root.contains(ae) ? ae.getAttribute("data-focus-id") : null, ss = null, se = null;
     if (fid && ae.selectionStart != null) { try { ss = ae.selectionStart; se = ae.selectionEnd; } catch (x) { ss = null; } }
     var body = { brand: viewBrand, strategic: viewStrategic, topics: viewTopics, topic: viewTopic, prompt: viewPrompt, sources: viewSources, actions: viewActions }[u.route](u, r);
-    root.innerHTML = sidebar(u, r) + '<div class="pm-main">' + topbar(u, r) + '<div class="pm-scroll" tabindex="-1">' + body +
+    root.innerHTML = sidebar(u, r) + '<div class="pm-main">' + topbar(u, r) + '<div class="pm-scroll" tabindex="-1">' + simBanner(r) + body +
       '<button type="button" class="pm-primary pm-float"' + A("deco", "filter", ' data-msg="Report filters are decorative in this simulation"') + ">" + ic("filter", 14) + "Filter</button></div>" +
       '<div class="pm-foot">' + e(FOOT) + "</div>" + newDialog(u, r) + "</div>";
     sc = root.querySelector(".pm-scroll");
@@ -542,5 +547,5 @@
     new window.ResizeObserver(function () { var sc = root.querySelector(".pm-scroll"), u = ui(); if (sc && root.offsetParent !== null && u.scroll[lastKey] != null && Math.abs(sc.scrollTop - u.scroll[lastKey]) > 1) sc.scrollTop = u.scroll[lastKey]; }).observe(root);
   }
 
-  CX.register("palmata", { render: render });
+  CX.register("palmata", { label: "Palmata", order: 20, rootId: "palmata-root", layer: "aeo", render: render });
 })();

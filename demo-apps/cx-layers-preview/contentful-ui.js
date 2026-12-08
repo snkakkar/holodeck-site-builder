@@ -83,6 +83,8 @@
   }
 
   // ── helpers ──
+  // First non-default locale of the layer (field-driven; "es" only when the layer says so).
+  function tgtLocale() { var l = M.LOCALES.filter(function (x) { return x.id !== DEF; })[0]; return l ? l.id : "es"; }
   function locLabel(id) {
     var l = M.LOCALES.filter(function (x) { return x.id === id; })[0];
     return l ? l.label : id;
@@ -217,9 +219,11 @@
       var pr = productFor(String(val(t, "sku", DEF)));
       thumb = thumbHtml(pr && pr.image);
     }
-    return '<div class="ctf-ref' + (isMedia ? " is-media" : "") + flashStyle(u, id) + '" data-menu-root>' +
-      (isList ? '<span class="ctf-ref-drag" aria-hidden="true">' + ico("drag") + "</span>" : "") +
-      '<div class="ctf-ref-head"><span class="ctf-ref-type">' + ico(TYPE_ICON[t.type] || "doc") + esc(typeName) + "</span>" + badge(t) +
+    var moveBtns = isList ? '<button type="button" class="ctf-iconbtn ctf-mv" aria-label="Move ' + esc(title) + ' up"' + (i > 0 ? ' data-act="refop" data-arg="up|' + def.id + "|" + i + '"' : " disabled") + ">↑</button>" +
+      '<button type="button" class="ctf-iconbtn ctf-mv" aria-label="Move ' + esc(title) + ' down"' + (i < n - 1 ? ' data-act="refop" data-arg="down|' + def.id + "|" + i + '"' : " disabled") + ">↓</button>" : "";
+    return '<div class="ctf-ref' + (isMedia ? " is-media" : "") + flashStyle(u, id) + '" data-menu-root' + (isList ? ' draggable="true" data-dref="' + def.id + "|" + i + '"' : "") + ">" +
+      (isList ? '<span class="ctf-ref-drag" title="Drag to reorder" aria-hidden="true">' + ico("drag") + "</span>" : "") +
+      '<div class="ctf-ref-head"><span class="ctf-ref-type">' + ico(TYPE_ICON[t.type] || "doc") + esc(typeName) + "</span>" + badge(t) + moveBtns +
       '<button type="button" class="ctf-iconbtn" aria-label="Actions for ' + esc(title) + '" aria-haspopup="menu" aria-expanded="' + open + '" data-act="menu" data-arg="' + mkey + '">' + ico("more") + "</button></div>" +
       '<div class="ctf-ref-body"><span class="ctf-ref-txt"><button type="button" class="ctf-ref-title" data-act="openref" data-arg="' + esc(id) + '">' + esc(title) + "</button>" + sub + "</span>" +
       (thumb ? '<span class="ctf-ref-thumb">' + thumb + "</span>" : "") + "</div>" +
@@ -536,7 +540,7 @@
     var head = '<div class="ctf-stabs" role="tablist">' + tabs.map(function (t) {
       return '<button type="button" role="tab" aria-selected="' + (u.side === t[0]) + '" class="ctf-stab' + (u.side === t[0] ? " is-on" : "") + '" data-act="side" data-arg="' + t[0] + '">' + t[1] + "</button>";
     }).join("") + "</div>";
-    var tgt = CX.state.locale !== DEF ? CX.state.locale : "es", body = "";
+    var tgt = CX.state.locale !== DEF ? CX.state.locale : tgtLocale(), body = "";
     if (u.side === "comments") body = '<div class="ctf-sec"><p class="ctf-sub">No comments yet. Comments are not part of this mock.</p></div>';
     else if (u.side === "ai") body = '<div class="ctf-sec"><h4 class="ctf-sh">AI actions</h4><button type="button" class="ctf-btn is-block" data-act="translate">' + ico("sparkle") + " Translate with AI → " + esc(tgt) + '</button><p class="ctf-sub">Mock AI action: fills only the missing ' + esc(tgt) + " values of localized fields from a fixture dictionary. The result lands as a draft.</p></div>";
     else if (u.side === "info") body = '<div class="ctf-sec"><h4 class="ctf-sh">Entry information</h4><dl class="ctf-info"><dt>Entry ID</dt><dd>' + esc(e.id) + "</dd><dt>Content type</dt><dd>" + esc(typeLabel(e)) + "</dd><dt>Status</dt><dd>" + esc(statusOf(e).l) + "</dd><dt>Version</dt><dd>" + (e.published ? "v" + e.published.version : "Not published") + "</dd><dt>Updated</dt><dd>" + esc(fmtDate(e.updatedAt)) + "</dd><dt>Release</dt><dd>" + (e.releaseId ? esc((store.listReleases().filter(function (r) { return r.id === e.releaseId; })[0] || { name: e.releaseId }).name) : "None") + "</dd></dl></div>";
@@ -596,7 +600,7 @@
       return '<pre class="ctf-json" tabindex="0">' + esc(JSON.stringify(obj, null, 2)) + "</pre>";
     }
     if (u.tab === "tax") return '<div class="ctf-empty">No taxonomy concepts are assigned to this entry. Taxonomy is not part of this mock.</div>';
-    var loc = CX.state.locale, tgt = loc !== DEF ? loc : "es";
+    var loc = CX.state.locale, tgt = loc !== DEF ? loc : tgtLocale();
     var bar = '<div class="ctf-locbar"><span class="ctf-sub">Editing locale</span><select class="ctf-select" data-sel="locale" data-fk="locale-sel" aria-label="Editing locale">' + M.LOCALES.map(function (l) { return '<option value="' + l.id + '"' + (l.id === loc ? " selected" : "") + ">" + esc(locName(l.id)) + " (" + l.id + ")</option>"; }).join("") + "</select>" +
       '<button type="button" class="ctf-btn is-sm" data-act="translate">' + ico("sparkle") + " Translate with AI → " + esc(tgt) + "</button></div>";
     var prod = "";
@@ -628,7 +632,7 @@
       '<div class="ctf-ecol" data-scroll="split:' + esc(id) + '"><div class="ctf-ecol-in is-narrow">' + tabContent(u, e).replace(/<div class="ctf-locbar">[\s\S]*?<\/div>/, "") + "</div></div></section>";
     var dev = function (d, ic, lab) { return '<button type="button" class="ctf-iconbtn is-box' + (u.device === d ? " is-on" : "") + '" aria-label="' + lab + '" aria-pressed="' + (u.device === d) + '" data-act="device" data-arg="' + d + '">' + ico(ic) + "</button>"; };
     var chan = function (c, ic, lab) { return '<button type="button" class="ctf-segbtn' + (u.channel === c ? " is-on" : "") + '" aria-pressed="' + (u.channel === c) + '" data-act="channel" data-arg="' + c + '">' + ico(ic) + '<span class="ctf-lbl">' + lab + "</span></button>"; };
-    var web = u.channel === "web", tgt = CX.state.locale !== DEF ? CX.state.locale : "es";
+    var web = u.channel === "web", tgt = CX.state.locale !== DEF ? CX.state.locale : tgtLocale();
     var right = '<section class="ctf-split-r"><div class="ctf-ptool"><div class="ctf-seg" role="group" aria-label="Preview channel">' + chan("web", "globe", "Web") + chan("app", "mobile", "App") + chan("kiosk", "kiosk", "Kiosk") + "</div>" +
       (web ? dev("desktop", "desktop", "Desktop view") + dev("mobile", "mobile", "Mobile view") + dev("tablet", "tablet", "Tablet view") : "") +
       '<button type="button" class="ctf-iconbtn is-box" aria-label="Refresh preview" data-act="refreshpv">' + ico("refresh") + '</button><span class="ctf-hint">' + ico("pointer") + '<span class="ctf-lbl"> Click any section to edit it</span></span><span class="ctf-sp"></span>' +
@@ -657,7 +661,7 @@
         (area ? '<textarea class="ctf-input" rows="3" id="ctf-b-' + id + '" data-mf="' + id + '" placeholder="' + esc(ph) + '">' + esc(mval(m, id)) + "</textarea>" :
           '<input class="ctf-input" type="text" id="ctf-b-' + id + '" data-mf="' + id + '" data-fk="b-' + id + '" placeholder="' + esc(ph) + '" value="' + esc(mval(m, id)) + '" autocomplete="off">') + "</div>";
     };
-    var body = f("name", "Name (internal)", "e.g. Rodeo season banner") + f("heading", "Heading", "Short, on-brand headline") + f("body", "Body", "One or two sentences", true) + f("ctaLabel", "CTA label", "Order Now") +
+    var body = f("name", "Name (internal)", "e.g. Seasonal banner") + f("heading", "Heading", "Short, on-brand headline") + f("body", "Body", "One or two sentences", true) + f("ctaLabel", "CTA label", "Order Now") +
       '<div class="ctf-field"><div class="ctf-fl"><span class="ctf-flabel">Image</span> <span class="ctf-loc"><span class="ctf-sep">|</span> from existing Image with Focal Point entries</span></div><div class="ctf-imgpicks">' + (pick || '<p class="ctf-sub">No image entries yet.</p>') + "</div></div>";
     return shell("Create new banner", "ctf-mt", body, '<button type="button" class="ctf-btn" data-act="modalclose">Cancel</button><button type="button" class="ctf-btn is-primary" data-act="bannercreate">Create and link banner</button>');
   }
@@ -710,16 +714,48 @@
       return !q || (titleOf(e) + " " + typeLabel(e)).toLowerCase().indexOf(q) >= 0;
     });
     res.sort(m.sort === "name" ? function (a, b) { return titleOf(a).localeCompare(titleOf(b)); } : function (a, b) { return b.updatedAt - a.updatedAt; });
+    // Suggested searches: the field's accepted content types first, then the most
+    // recently updated eligible entries (shown by name), minus whatever is already typed.
+    var pool = store.listEntries().filter(function (e) { return e.id !== host.id && have.indexOf(e.id) < 0 && allowed.indexOf(e.type) >= 0; })
+      .sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+    // Catalog products that are not Contentful entries yet (a ProductRef field can import them).
+    var canCat = allowed.indexOf("ProductRef") >= 0 && (!m.type || m.type === "ProductRef");
+    var haveSku = {};
+    store.listEntries().forEach(function (e) { if (e.type === "ProductRef") { var sk = String(val(e, "sku", DEF) || ""); if (sk) haveSku[sk] = 1; } });
+    var cat = !canCat ? [] : (CX.state.products || []).filter(function (p) {
+      return p.sku && !haveSku[p.sku] && (!q || (p.name + " " + p.sku + " " + (p.family || "") + " " + (p.category || "")).toLowerCase().indexOf(q) >= 0);
+    }).slice(0, q ? 12 : 8);
+    var sugg = [], seen = {};
+    allowed.forEach(function (t) { if (TYPES[t] && !seen[TYPES[t].label.toLowerCase()]) { seen[TYPES[t].label.toLowerCase()] = 1; sugg.push(TYPES[t].label); } });
+    pool.forEach(function (e) { var nm = titleOf(e), k = nm.toLowerCase(); if (nm && sugg.length < 8 && !seen[k]) { seen[k] = 1; sugg.push(nm); } });
+    if (canCat) {
+      var famCount = {};
+      (CX.state.products || []).forEach(function (p) { [p.family, p.category].forEach(function (v) { if (v) famCount[v] = (famCount[v] || 0) + 1; }); });
+      Object.keys(famCount).sort(function (a, b) { return famCount[b] - famCount[a]; }).slice(0, 6).forEach(function (v) { var k = v.toLowerCase(); if (!seen[k]) { seen[k] = 1; sugg.push(v); } });
+    }
+    // Only offer searches that would actually find something.
+    function hits(x) {
+      var k = x.toLowerCase();
+      if (pool.some(function (e) { return (titleOf(e) + " " + typeLabel(e)).toLowerCase().indexOf(k) >= 0; })) return true;
+      return canCat && (CX.state.products || []).some(function (p) { return p.sku && !haveSku[p.sku] && (p.name + " " + (p.family || "") + " " + (p.category || "")).toLowerCase().indexOf(k) >= 0; });
+    }
+    sugg = sugg.filter(function (x) { return x.toLowerCase() !== q && hits(x); }).slice(0, 10);
+    var suggHtml = sugg.length ? '<div class="ctf-sugg" role="group" aria-label="Suggested searches"><span class="ctf-sugg-l">Suggested:</span>' + sugg.map(function (x) {
+      return '<button type="button" class="ctf-sugg-chip" data-act="msugg" data-arg="' + esc(x) + '">' + esc(x) + "</button>";
+    }).join("") + "</div>" : "";
     var list = res.length ? res.map(function (e) {
       var s = summaryOf(e);
       return '<button type="button" class="ctf-result" data-act="pick" data-arg="' + esc(e.id) + '"><span class="ctf-result-h"><span class="ctf-ref-type">' + ico(TYPE_ICON[e.type] || "doc") + esc(typeLabel(e)) + "</span>" + badge(e) + '</span><span class="ctf-result-b"><span><b>' + esc(titleOf(e)) + "</b>" + (s ? "<small>" + esc(s) + "</small>" : "") + '</span><span class="ctf-thumb" aria-hidden="true">' + ico(TYPE_ICON[e.type] || "image") + "</span></span></button>";
-    }).join("") : '<div class="ctf-empty">No matching entries. This field accepts: ' + esc(allowed.map(function (t) { return TYPES[t].label; }).join(", ")) + ".</div>";
+    }).join("") : (cat.length ? "" : '<div class="ctf-empty">No matching entries. This field accepts: ' + esc(allowed.map(function (t) { return TYPES[t].label; }).join(", ")) + ".</div>");
+    var catHtml = cat.length ? '<div class="ctf-group-l">From the storefront catalog - adds a draft product entry</div>' + cat.map(function (pr) {
+      return '<button type="button" class="ctf-result" data-act="pickcat" data-arg="' + esc(pr.sku) + '"><span class="ctf-result-h"><span class="ctf-ref-type">' + ico("tag") + "SKU " + esc(pr.sku) + '</span><span class="ctf-badge b-draft">Not in Contentful yet</span></span><span class="ctf-result-b"><span><b>' + esc(pr.name) + "</b><small>" + esc([pr.family, pr.category].filter(Boolean).join(" · ")) + '</small></span><span class="ctf-thumb">' + thumbHtml(pr.image) + "</span></span></button>";
+    }).join("") : "";
     return '<div class="ctf-overlay" data-act="overlay"><div class="ctf-modal" role="dialog" aria-modal="true" aria-labelledby="ctf-mt"><header><h2 id="ctf-mt">Add existing entry</h2><button type="button" class="ctf-iconbtn" aria-label="Close" data-act="modalclose">' + ico("close") + "</button></header>" +
       '<div class="ctf-mbody" data-scroll="modal"><label class="ctf-sub" for="ctf-mq">Search for an entry:</label><div class="ctf-msearch"><span class="ctf-mtype">Content type</span>' +
       '<select data-sel="mtype" data-fk="m-type" class="ctf-mtypesel" aria-label="Content type"><option value="">Any</option>' + allowed.map(function (t) { return '<option value="' + t + '"' + (m.type === t ? " selected" : "") + ">" + esc(TYPES[t].label) + "</option>"; }).join("") + "</select>" +
-      '<input id="ctf-mq" type="search" data-fk="modal-q" placeholder="Type to search for entries" value="' + esc(m.q) + '" autocomplete="off"><span class="ctf-mfilter">' + ico("filter") + " Filter</span></div>" +
+      '<input id="ctf-mq" type="search" data-fk="modal-q" placeholder="Type to search for entries" value="' + esc(m.q) + '" autocomplete="off"><span class="ctf-mfilter">' + ico("filter") + " Filter</span></div>" + suggHtml +
       '<div class="ctf-sortrow">' + ico("sort") + '<select class="ctf-select" data-sel="msort" data-fk="m-sort" aria-label="Sort by"><option value="updated"' + (m.sort === "updated" ? " selected" : "") + '>Sort by: Last updated</option><option value="name"' + (m.sort === "name" ? " selected" : "") + ">Sort by: Name</option></select></div>" +
-      '<div class="ctf-results">' + list + "</div></div></div></div>";
+      '<div class="ctf-results">' + list + catHtml + "</div></div></div></div>";
   }
 
   // ════════ render ════════
@@ -756,7 +792,13 @@
     if (e && u.split) ensurePane();
     syncPane(); pushLive();
     if (target) {
-      try { target.focus({ preventScroll: true }); if (sel && target.setSelectionRange && /^(INPUT|TEXTAREA)$/.test(target.tagName) && target.type !== "search") { target.setSelectionRange(sel[0], sel[1]); target.scrollTop = sel[2]; } } catch (x2) { /* ignore */ }
+      try {
+        target.focus({ preventScroll: true });
+        if (target.setSelectionRange && /^(INPUT|TEXTAREA)$/.test(target.tagName)) {
+          if (sel) { target.setSelectionRange(sel[0], sel[1]); target.scrollTop = sel[2]; }
+          else if (target.type === "search" || target.type === "text") { var endAt = target.value.length; target.setSelectionRange(endAt, endAt); }
+        }
+      } catch (x2) { /* ignore */ }
     }
   }
 
@@ -883,7 +925,7 @@
           break;
         case "translate":
           flushSave();
-          Promise.resolve(A.translate(id, CX.state.locale !== DEF ? CX.state.locale : "es")).catch(CX.fail);
+          Promise.resolve(A.translate(id, CX.state.locale !== DEF ? CX.state.locale : tgtLocale())).catch(CX.fail);
           break;
         case "modal": flushSave(); u.menu = null; u.modal = { entryId: id, fieldId: arg, type: "", q: "", sort: "updated" }; u.focusModal = true; render(); break;
         case "pres": u.presOpen = u.presOpen === false; render(); break;
@@ -893,7 +935,7 @@
           if (!nd || !nt) break;
           if (ap[1] === "HeroBanner") {
             var imgs0 = imageAssets();
-            u.modal = { kind: "banner", entryId: host2.id, fieldId: nd.id, v: { ctaLabel: "Order Now", media: (store.getEntry("img-rodeo") ? "img-rodeo" : (imgs0[0] ? imgs0[0].id : "")) } };
+            u.modal = { kind: "banner", entryId: host2.id, fieldId: nd.id, v: { ctaLabel: "Order Now", media: (imgs0[0] ? imgs0[0].id : "") } };
             u.focusModal = true; render(); break;
           }
           var no = {}; no[nt.fields[0].id] = "Untitled " + nt.label.toLowerCase();
@@ -905,6 +947,19 @@
           break;
         }
         case "modalclose": u.modal = null; render(); break;
+        case "pickcat": {
+          var mc = u.modal, hostc = store.getEntry(mc.entryId), defc = TYPES[hostc.type].fields.filter(function (f) { return f.id === mc.fieldId; })[0];
+          var prc = productFor(arg);
+          if (!prc || !defc) break;
+          var np = store.upsertEntry({ type: "ProductRef", fields: { title: prc.name, sku: prc.sku, badge: "" }, actor: "You" });
+          var lc = refValue(hostc, defc);
+          if (defc.kind === "ref") lc = [np.id]; else lc.push(np.id);
+          u.modal = null;
+          setRefs(u, hostc.id, defc.id, defc, lc);
+          CX.toast("Added “" + prc.name + "” as a draft product entry");
+          break;
+        }
+        case "msugg": if (u.modal) { u.modal.q = arg; u.focusModal = true; render(); } break;
         case "pick": {
           var m = u.modal, host = store.getEntry(m.entryId), def = TYPES[host.type].fields.filter(function (f) { return f.id === m.fieldId; })[0];
           var list = refValue(host, def);
@@ -929,6 +984,40 @@
         default: break;
       }
     } catch (err) { CX.fail(err); render(); }
+  });
+
+  // Drag-and-drop reordering for reference lists (cards carry data-dref="fieldId|index").
+  var dragRef = null;
+  function dref(ev) { return ev.target.closest ? ev.target.closest("[data-dref]") : null; }
+  function clearOver() { Array.prototype.forEach.call(root.querySelectorAll(".ctf-ref.is-over,.ctf-ref.is-dragging"), function (n) { n.classList.remove("is-over", "is-dragging"); }); }
+  root.addEventListener("dragstart", function (ev) {
+    var c = dref(ev); if (!c) return;
+    var p = c.getAttribute("data-dref").split("|");
+    dragRef = { fid: p[0], i: parseInt(p[1], 10) };
+    c.classList.add("is-dragging");
+    try { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", c.getAttribute("data-dref")); } catch (x) { /* ignore */ }
+  });
+  root.addEventListener("dragover", function (ev) {
+    var c = dref(ev); if (!c || !dragRef) return;
+    if (c.getAttribute("data-dref").split("|")[0] !== dragRef.fid) return;
+    ev.preventDefault();
+    try { ev.dataTransfer.dropEffect = "move"; } catch (x) { /* ignore */ }
+    Array.prototype.forEach.call(root.querySelectorAll(".ctf-ref.is-over"), function (n) { if (n !== c) n.classList.remove("is-over"); });
+    c.classList.add("is-over");
+  });
+  root.addEventListener("dragend", function () { dragRef = null; clearOver(); });
+  root.addEventListener("drop", function (ev) {
+    var c = dref(ev); if (!c || !dragRef) return;
+    var p = c.getAttribute("data-dref").split("|"), to = parseInt(p[1], 10), from = dragRef.i, fid = dragRef.fid;
+    ev.preventDefault(); dragRef = null; clearOver();
+    if (p[0] !== fid || from === to) return;
+    var u = UI(), id = curId(u), e = id ? store.getEntry(id) : null;
+    if (!e) return;
+    var d3 = TYPES[e.type].fields.filter(function (f) { return f.id === fid; })[0];
+    if (!d3) return;
+    var arr = refValue(e, d3), moved = arr.splice(from, 1)[0];
+    arr.splice(to, 0, moved);
+    try { setRefs(u, e.id, fid, d3, arr); } catch (err) { CX.fail(err); render(); }
   });
 
   root.addEventListener("input", function (ev) {
@@ -988,5 +1077,5 @@
     flushSave(); u.view = "content"; u.stack = []; u.tab = "editor"; u.split = true; u.menu = null; u.modal = null; u.from = from || null;
     CX.state.selected = id; CX.go("contentful"); CX.refresh();
   };
-  CX.register("contentful", { render: render });
+  CX.register("contentful", { label: "Contentful", order: 10, rootId: "contentful-root", layer: "content", render: render, badge: function () { return CX.store ? CX.store.pendingCount() : 0; } });
 })();

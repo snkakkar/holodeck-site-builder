@@ -15,6 +15,7 @@
   </script>
   <link rel="stylesheet" href="../../builder/styles/tokens.css" />
   <link rel="stylesheet" href="preview.css" />
+  <link rel="stylesheet" href="cx-shell.css" />
   <!-- Product skins: each mimics its real product and owns its own palette. -->
   <link rel="stylesheet" href="contentful.css" />
   <link rel="stylesheet" href="palmata.css" />
@@ -28,15 +29,10 @@
         <span class="cx-brand-t">CX layers</span>
         <small id="cx-brandname">the default storefront</small>
       </div>
-      <nav class="cx-tabs" id="cx-tabs" role="tablist" aria-label="Preview sections">
-        <button class="cx-tab is-active" role="tab" data-tab="storefront">Storefront</button>
-        <button class="cx-tab" role="tab" data-tab="contentful">Contentful <span class="cx-badge" id="cx-pending" hidden>0</span></button>
-        <button class="cx-tab" role="tab" data-tab="palmata">Palmata</button>
-        <button class="cx-tab" role="tab" data-tab="slack">Slack</button>
-      </nav>
+      <nav class="cx-tabs" id="cx-tabs" role="tablist" aria-label="Preview sections"></nav>
       <div class="cx-spacer"></div>
-      <span class="cx-chip is-sim" title="Nothing here connects to a real Contentful space, Palmata account or Slack workspace. Mock Contentful · Simulated Palmata · Simulated Slack">Simulated</span>
-      <div class="cx-view">
+      <span class="cx-chip is-sim" id="cx-simchip" hidden title="Nothing here connects to a real Contentful space, Palmata account or Slack workspace. Mock Contentful · Simulated Palmata · Simulated Slack">Simulated</span>
+      <div class="cx-view" hidden>
         <button class="cx-viewbtn" id="cx-view-btn" type="button" aria-label="Storefront view options" aria-haspopup="true" aria-expanded="false" aria-controls="cx-view-pop">
           <span id="cx-view-label">Published · en-US</span><span class="cx-caret" aria-hidden="true">▾</span>
         </button>
@@ -68,12 +64,35 @@
   </div>
   <div class="cx-toast" id="cx-toast" role="status"></div>
 
-  <script src="mock-content.js"></script>
-  <script src="aeo-fixture.js"></script>
-  <script src="app.js"></script>
-  <script src="contentful-ui.js"></script>
-  <script src="palmata-ui.js"></script>
-  <script src="slack-ui.js"></script>
-  <script>window.CX.boot();</script>
+  <script>
+  // Layer selection: ?layers=content,aeo (default both). Data: ?holo=<token> -> localStorage
+  // "holo-cxlayers-<token>" {content, aeo}; else window.CX_LAYER_DATA; else the Western sample (demo mode).
+  (function () {
+    var q = new URLSearchParams(location.search), want = (q.get("layers") || "content,aeo").split(",");
+    var on = { content: want.indexOf("content") >= 0, aeo: want.indexOf("aeo") >= 0 };
+    var data = null, tok = q.get("holo");
+    try { if (tok) data = JSON.parse(localStorage.getItem("holo-cxlayers-" + tok) || "null"); } catch (e) { data = null; }
+    if (!data && window.CX_LAYER_DATA) data = window.CX_LAYER_DATA;
+    var demo = !data && !tok && !q.has("nodemo");
+    window.__cxPlan = { on: on, data: data, demo: demo };
+    function add(src) { document.write('<script src="' + src + '"><\/script>'); }
+    if (on.content) { add("mock-content.js"); add("contentful-seed.js"); }
+    if (on.aeo) { if (!on.content) add("contentful-seed.js"); add("aeo-core.js"); }
+    if (demo && on.content) add("demo-western-content.js");
+    if (demo && on.aeo) add("aeo-sample-western.js");
+    add("cx-core.js");
+    if (on.content) { add("contentful-ui.js"); add("slack-ui.js"); }
+    if (on.aeo) add("palmata-ui.js");
+    if (on.content && on.aeo) add("palmata-bridge.js");
+  })();
+  </script>
+  <script>
+  (function () {
+    var p = window.__cxPlan, d = p.data || {}, l = {};
+    if (p.on.content) l.content = d.content || (p.demo ? window.HOLO_CX_SAMPLE_WESTERN : null);
+    if (p.on.aeo) l.aeo = d.aeo || (p.demo ? window.HOLO_AEO_SAMPLE_WESTERN : null);
+    window.CX.boot({ mode: "standalone", layers: l });
+  })();
+  </script>
 </body>
 </html>
