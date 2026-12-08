@@ -1096,7 +1096,6 @@
     const pvCard = el("aside", { class: "hx-glass hx-preview-card", "aria-label": "Brand preview" }, [
       el("div", { class: "hx-pv-label", text: "Live brand preview" }),
       pvLogoBox, pvName, pvInd, pvSw,
-      el("div", { class: "hx-pv-btnrow" }, [el("span", { class: "hx-pv-cta", text: "Shop now" })]),
     ]);
     hxGrid.appendChild(pvCard);
 
@@ -1621,11 +1620,10 @@
         fsBtn,
       ]));
       pWrap.appendChild(pFrame);
-      // CX layer tab strip sits between the action bar / tour toggle and the
-      // preview; the storefront wrapper (and its iframe) only ever gets hidden.
-      mountCxLayers(body, sim, cabSlice, pWrap);
+      // With CX layers the preview becomes the layers page (same one the ZIP
+      // exports as layers.html); mountCxLayers swaps it in over the bare frame.
+      mountCxLayers(body, sim, cabSlice, { frame: pFrame, bare: pFrame.firstChild, handoff: handoff });
       body.appendChild(pWrap);
-      if (pWrap._cxPane) body.appendChild(pWrap._cxPane);
     } else {
       mountCxLayers(body, sim, cabSlice, null);
     }
@@ -1672,7 +1670,6 @@
     catch (e) { if (window.console) console.warn("[cx] layer data too large for browser storage; layer tabs may show no data."); return false; }
   }
   let cxPaint = null;      // repaint hook of the currently mounted Done panel
-  let cxActiveTab = "storefront";
 
   // Build (or rebuild) one layer. Never rejects. Atomic: the generated record
   // replaces state.cxLayers[id] only on success; a failed REBUILD keeps the old
@@ -1734,10 +1731,13 @@
     } catch (_) { return false; }
   }
 
-  // Mounts the tab strip + layer actions between the action bar and the
-  // preview. `pWrap` is the storefront preview wrapper (null when there is no
-  // preview yet). Repaints in place; never re-renders the Done panel.
-  function mountCxLayers(body, sim, cabSlice, pWrap) {
+  // Mounts the layer actions (add / rebuild / notices) above the preview.
+  // `pv` = { frame, bare, handoff } for the preview slot (null when there is no
+  // preview yet). With any layer present the slot holds the layers page
+  // (?holo=<token>&layers=...), pixel-identical to the exported layers.html, with
+  // its own tabs / full screen / hide-header; otherwise the bare storefront frame.
+  // Repaints in place; never re-renders the Done panel.
+  function mountCxLayers(body, sim, cabSlice, pv) {
     if (!sim.selected || sim.selected.indexOf("retailCab") === -1) return;
     const s = app.state;
     const hasConfig = !!(cabSlice && cabSlice.config && cabSlice.config.brandConfig);
@@ -1746,16 +1746,7 @@
     body.appendChild(host);
     let layersFrame = null;
     let frameKey = "";
-    const cxPane = el("div", { class: "bx-preview-wrap bx-mt-12 bx-cx-pane", hidden: "hidden" });
-    if (pWrap) pWrap._cxPane = cxPane;
 
-    function builtTabs() {
-      const out = [{ id: "storefront", label: "Storefront" }];
-      CX_LAYER_DEFS.forEach(function (d) {
-        if (cxLayerPresent((s.cxLayers || {})[d.id])) d.tabs.forEach(function (t) { out.push(t); });
-      });
-      return out;
-    }
     function presentSet() {
       return CX_LAYER_DEFS.filter(function (d) { return cxLayerPresent((s.cxLayers || {})[d.id]); });
     }
@@ -1766,104 +1757,41 @@
         aeo: cxLayerPresent(l.aeo) ? l.aeo.data : null,
       };
     }
-    function goFrame(tab) {
-      const w = layersFrame && layersFrame.contentWindow;
-      try { if (w && w.CX) w.CX.go(tab); } catch (_) {}
-    }
-    function ensureFrame(tab) {
+    function syncPreview() {
+      if (!pv) return;
       const token = cabSlice._previewToken;
       const set = presentSet();
-      if (!token || !set.length) return;
+      if (!set.length || !token) {
+        if (layersFrame) { layersFrame.remove(); layersFrame = null; frameKey = ""; }
+        if (pv.bare && !pv.bare.isConnected) pv.frame.appendChild(pv.bare);
+        return;
+      }
       const key = set.map(function (d) { return d.id; }).join(",");
       const payload = layerPayload();
       stashCxLayers(token, payload);
       if (layersFrame && frameKey === key) {
         // Same layer set: refresh data in place, no reload, no new listeners.
         try { if (layersFrame.contentWindow && layersFrame.contentWindow.CX) layersFrame.contentWindow.CX.setLayers(payload); } catch (_) {}
-        goFrame(tab);
         return;
       }
-      if (layersFrame) layersFrame.remove();   // layers iframe only; the storefront iframe is never touched
+      if (layersFrame) layersFrame.remove();
+      if (pv.bare) pv.bare.remove();
       frameKey = key;
       layersFrame = el("iframe", {
         src: "/demo-apps/cx-layers-preview/?holo=" + encodeURIComponent(token) + "&layers=" + key,
-        title: "CX layers preview",
+        // Same over-quota config handoff as the bare frame; the layers page forwards it to its storefront frame.
+        name: pv.handoff || "",
+        title: "Storefront and CX layers preview",
+        allow: "fullscreen",
+        allowfullscreen: "",
         sandbox: "allow-scripts allow-same-origin allow-forms allow-popups",
-        style: "width:100%;height:640px;border:0;border-radius:10px;background:#fff",
+        style: "width:100%;height:min(82vh,800px);min-height:30rem;border:0;border-radius:10px;background:#fff",
       });
-      layersFrame.addEventListener("load", function () {
-        try {
-          const d = layersFrame.contentDocument;
-          const st = d.createElement("style");
-          st.textContent = "#cx-tabs,.cx-brand{display:none!important}";   // builder strip drives the tabs
-          d.head.appendChild(st);
-        } catch (_) {}
-        goFrame(cxActiveTab);
-      });
-      cxPane.innerHTML = "";
-      cxPane.appendChild(el("div", { class: "bx-cx-simnote bx-simple-hint", text:
-        "Simulated Contentful, Slack and Palmata. Nothing connects to a real account. Edits here show in this tab's storefront only." }));
-      cxPane.appendChild(el("div", { class: "bx-app-preview-frame" }, [layersFrame]));
-    }
-    function showTab(tab) {
-      const tabs = builtTabs();
-      if (!tabs.some(function (t) { return t.id === tab; })) tab = "storefront";
-      cxActiveTab = tab;
-      const onStore = tab === "storefront";
-      if (pWrap) pWrap.classList.toggle("is-cx-hidden", !onStore);
-      if (onStore) cxPane.setAttribute("hidden", "hidden");
-      else { cxPane.removeAttribute("hidden"); ensureFrame(tab); }
-      Array.prototype.forEach.call(host.querySelectorAll(".bx-cx-tab"), function (b) {
-        const on = b.getAttribute("data-tab") === tab;
-        b.classList.toggle("is-active", on);
-        b.setAttribute("aria-selected", on ? "true" : "false");
-      });
-    }
-    // "Edit in Contentful" bar attached to the storefront preview (content
-    // layer only). Switches to the Contentful tab, waits for the layers iframe
-    // to be ready, then opens the chosen entry in the editor.
-    function openEditFromStorefront(target) {
-      showTab("contentful");
-      let tries = 0;
-      (function attempt() {
-        const w = layersFrame && layersFrame.contentWindow;
-        let ok = false;
-        try { ok = !!(w && w.CX && w.CX.openEditor && w.CX.state && w.CX.state.ready); } catch (_) {}
-        if (ok) { try { w.CX.openEditor(target, null); } catch (_) {} return; }
-        if (++tries < 75) setTimeout(attempt, 200);
-      })();
-    }
-    function paintEditBar() {
-      if (!pWrap) return;
-      if (pWrap._cxEditBar) { pWrap._cxEditBar.remove(); pWrap._cxEditBar = null; }
-      if (!cxLayerPresent((s.cxLayers || {}).content)) return;
-      const sel = el("select", { class: "bx-cx-editpick", "aria-label": "Entry to edit in Contentful" });
-      [["hero", "Hero banner"], ["promo", "Promo banner"], ["collection", "Featured collection"], ["nav-0", "Nav item"], ["home", "Home page"]]
-        .forEach(function (t) { sel.appendChild(el("option", { value: t[0], text: t[1] })); });
-      const go = btn("✎ Edit in Contentful", "bx-btn-primary bx-cx-editbtn", function () { openEditFromStorefront(sel.value); });
-      go.setAttribute("aria-label", "Edit in Contentful");
-      const bar = el("div", { class: "bx-cx-editbar" }, [
-        el("span", { class: "bx-simple-hint", text: "Edit this storefront's content in simulated Contentful; changes show here." }),
-        el("span", { class: "bx-cx-editctl" }, [sel, go]),
-      ]);
-      pWrap._cxEditBar = bar;
-      pWrap.insertBefore(bar, pWrap.querySelector(".bx-app-preview-frame"));
+      pv.frame.appendChild(layersFrame);
     }
     function paint() {
       if (!host.isConnected) { if (cxPaint === paint) cxPaint = null; return; }
       host.innerHTML = "";
-      paintEditBar();
-      const tabs = builtTabs();
-      if (!tabs.some(function (t) { return t.id === cxActiveTab; })) cxActiveTab = "storefront";
-      if (pWrap && tabs.length > 1) {
-        const strip = el("div", { class: "bx-cx-tabs", role: "tablist", "aria-label": "Preview sections" });
-        tabs.forEach(function (t) {
-          const b = el("button", { class: "bx-cx-tab", type: "button", role: "tab", "data-tab": t.id, text: t.label });
-          b.addEventListener("click", function () { showTab(t.id); });
-          strip.appendChild(b);
-        });
-        host.appendChild(strip);
-      }
       CX_LAYER_DEFS.forEach(function (d) {
         const r = (s.cxLayers || {})[d.id];
         const present = cxLayerPresent(r);
@@ -1877,7 +1805,7 @@
             const g = ((sim.answers = sim.answers || {}).general = sim.answers.general || {});
             g[d.q] = "yes";
             buildCxLayer(d, { forceFresh: present }).then(function () {
-              if (host.isConnected) { paint(); if (cxActiveTab !== "storefront") showTab(cxActiveTab); }
+              if (host.isConnected) paint();
             });
           });
           if (app.readOnly) b.setAttribute("disabled", "disabled");
@@ -1903,7 +1831,7 @@
           }
         }
       });
-      showTab(cxActiveTab);
+      syncPreview();
     }
     cxPaint = paint;
     paint();

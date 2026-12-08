@@ -102,8 +102,6 @@
 .hx-pv-swatches { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 10px; }
 .hx-pv-sw { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--hx-ink-2); font-family: ui-monospace, Menlo, monospace; }
 .hx-pv-sw i { width: 34px; height: 22px; border-radius: 7px; border: 1px solid var(--hx-line-strong); flex: 0 0 auto; transition: background var(--hx-dur-base); }
-.hx-pv-btnrow { margin-top: 12px; }
-.hx-pv-cta { display: inline-block; padding: 9px 22px; border-radius: var(--hx-r-pill); font-size: 12px; font-weight: 700; color: #fff; background: var(--hx-accent); }
 .hx-preview-card.is-loading .hx-pv-logo, .hx-preview-card.is-loading .hx-pv-name, .hx-preview-card.is-loading .hx-pv-ind, .hx-preview-card.is-loading .hx-pv-sw {
   background-image: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--hx-ink) 14%, transparent) 50%, transparent 80%);
   background-size: 220% 100%; animation: hx-shimmer 1.2s linear infinite; border-radius: 8px;
@@ -171,23 +169,11 @@
 .hx-run-disclosure .bx-run-code { background: var(--hx-bg-2); border-color: var(--hx-line); color: var(--hx-ink); }
 .hx-run-disclosure .bx-run-more summary { color: var(--hx-accent); }
 
-/* ── CX layers (Done panel): tab strip + layer actions ─────────── */
-.hx-flow-body .bx-preview-wrap.is-cx-hidden { display: none; }
+/* ── CX layers (Done panel): layer actions ─────────── */
 .bx-cx-host { margin-top: 1.125rem; display: flex; flex-direction: column; gap: .5rem; }
-.bx-cx-tabs { display: flex; gap: .25rem; flex-wrap: wrap; border-bottom: 1px solid var(--hx-line); }
-.bx-cx-tab { appearance: none; background: transparent; border: 0; border-bottom: .125rem solid transparent; padding: .5rem .875rem; font: inherit; font-weight: 600; font-size: .875rem; color: var(--hx-ink-2); cursor: pointer; }
-.bx-cx-tab:hover { color: var(--hx-ink); }
-.bx-cx-tab.is-active { color: var(--hx-ink); border-bottom-color: var(--hx-accent); }
-.bx-cx-editbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; padding: .5rem .75rem; border: 1px solid var(--hx-line); border-radius: var(--hx-r-3); background: var(--hx-bg-2); }
-.bx-cx-editbar .bx-simple-hint { margin: 0; flex: 1 1 14rem; }
-.bx-cx-editctl { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
-.bx-cx-editpick { height: 2.25rem; border: 1px solid var(--hx-line-strong); background: var(--hx-surface); color: var(--hx-ink); border-radius: var(--hx-r-3); font: inherit; font-size: .875rem; padding: 0 .5rem; max-width: 100%; }
-.bx-preview-wrap:fullscreen .bx-cx-editbar, .bx-preview-wrap.is-overlay .bx-cx-editbar { display: none; }
 .bx-cx-layer { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .bx-cx-layer-name { font-weight: 600; font-size: .875rem; color: var(--hx-ink); min-width: 9.5rem; }
-.bx-cx-status, .bx-cx-notice, .bx-cx-simnote { margin: 0; color: var(--hx-ink-2); }
-.bx-cx-pane[hidden] { display: none; }
-.bx-cx-simnote { padding-bottom: .5rem; }
+.bx-cx-status, .bx-cx-notice { margin: 0; color: var(--hx-ink-2); }
 
 /* ── Entry: rise only when #bxPage has .hx-enter ──────────────── */
 .hx-enter .bx-simple-head, .hx-enter .bx-simple-steps, .hx-enter .hx-form-card, .hx-enter .hx-preview-card, .hx-enter .hx-gen-panel, .hx-enter .hx-done-head, .hx-enter .hx-actionbar, .hx-enter .bx-preview-wrap {

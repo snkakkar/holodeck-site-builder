@@ -344,11 +344,11 @@
     pane.style.position = "relative";
     pv = document.createElement("iframe");
     pv.className = "ctf-pvframe"; pv.title = "Live storefront preview"; pv.hidden = true;
-    pv.src = CX.storefrontSrc();
+    pv.src = CX.storefrontSrc();   // app mode: a sibling storefront page (cross-origin on file://; driven by postMessage)
     pane.appendChild(pv);
     var t0 = Date.now();
     (function poll() {
-      if (CX.frameReady(pv.contentWindow) && CX.state.ready) { pvReady = true; pushLive(); return; }
+      if (CX.frameIsReady(pv) && CX.state.ready) { pvReady = true; pushLive(); return; }
       if (Date.now() - t0 < 20000) setTimeout(poll, 200);
     })();
     if (window.ResizeObserver) new ResizeObserver(syncPane).observe(pane);
@@ -372,15 +372,17 @@
     });
     return p;
   }
+  // The web channel needs a storefront page to load; without one (single-app export with no storefront) fall back to the App channel render.
+  function webOn(u) { return u.channel === "web" && !!CX.storefrontSrc(); }
   function pushLive() {
     var u = UI();
-    if (u.split && u.channel !== "web") {
+    if (u.split && !webOn(u)) {
       var st = root.querySelector(".ctf-stage");
       if (st) st.innerHTML = stageInner(u);
       return;
     }
     if (!pv || !pvReady || pv.hidden) return;
-    CX.patchWin(pv.contentWindow, livePreview(u), { inspect: true, hideChat: true });
+    CX.patchFrame(pv, livePreview(u), { inspect: true, hideChat: true });
   }
   function syncPane() {
     var slot = root.querySelector(".ctf-slot");
@@ -445,6 +447,7 @@
       mk("AI & Automations", "bolt", "nav", "agents", u.view === "agents" && !editing) +
       mk("Apps", "apps", "stub", "Apps", false, ico("caret", "ctf-dim")) + "</nav>" +
       '<div class="ctf-navright">' +
+      (CX.sync && CX.sync.active ? '<button type="button" class="ctf-btn is-sm" data-act="resetdemo" title="Discard saved edits and restore the original demo content in every open tab">' + ico("refresh") + " Reset demo content</button>" : "") +
       '<button type="button" class="ctf-btn is-sm' + (u.guide ? " is-primary" : "") + '" data-act="guide" aria-pressed="' + !!u.guide + '">' + ico("pointer") + " Demo script</button>" +
       (pendingIds().length ? '<button type="button" class="ctf-btn is-sm is-primary" data-act="publishall">' + ico("rocket") + " Publish all (" + pendingIds().length + ")</button>" : "") +
       '<span class="ctf-env" title="Mock environment">' + esc(brandName()) + ' <span class="ctf-env-sep">&gt;</span> main ' + ico("rocket") + "</span>" +
@@ -689,7 +692,7 @@
       '<div class="ctf-ecol" data-scroll="split:' + esc(id) + '"><div class="ctf-ecol-in is-narrow">' + tabContent(u, e).replace(/<div class="ctf-locbar">[\s\S]*?<\/div>/, "") + "</div></div></section>";
     var dev = function (d, ic, lab) { return '<button type="button" class="ctf-iconbtn is-box' + (u.device === d ? " is-on" : "") + '" aria-label="' + lab + '" aria-pressed="' + (u.device === d) + '" data-act="device" data-arg="' + d + '">' + ico(ic) + "</button>"; };
     var chan = function (c, ic, lab) { return '<button type="button" class="ctf-segbtn' + (u.channel === c ? " is-on" : "") + '" aria-pressed="' + (u.channel === c) + '" data-act="channel" data-arg="' + c + '">' + ico(ic) + '<span class="ctf-lbl">' + lab + "</span></button>"; };
-    var web = u.channel === "web", tgt = CX.state.locale !== DEF ? CX.state.locale : tgtLocale();
+    var web = webOn(u), tgt = CX.state.locale !== DEF ? CX.state.locale : tgtLocale();
     var right = '<section class="ctf-split-r"><div class="ctf-ptool"><div class="ctf-seg" role="group" aria-label="Preview channel">' + chan("web", "globe", "Web") + chan("app", "mobile", "App") + chan("kiosk", "kiosk", "Kiosk") + "</div>" +
       (web ? dev("desktop", "desktop", "Desktop view") + dev("mobile", "mobile", "Mobile view") + dev("tablet", "tablet", "Tablet view") : "") +
       '<button type="button" class="ctf-iconbtn is-box" aria-label="Refresh preview" data-act="refreshpv">' + ico("refresh") + '</button><span class="ctf-hint">' + ico("pointer") + '<span class="ctf-lbl"> Click any section to edit it</span></span><span class="ctf-sp"></span>' +
@@ -935,6 +938,7 @@
         case "stub": CX.toast(arg + " isn't part of this mock"); break;
         case "replacehero": flushSave(); u.menu = null; CX.state.selected = "home"; u.stackFor = "home"; u.stack = []; u.tab = "editor"; u.view = "content"; u.split = false; (function () { var imgs1 = imageAssets(); u.modal = { kind: "banner", entryId: "home", fieldId: "hero", v: { ctaLabel: "Order Now", media: imgs1[0] ? imgs1[0].id : "" } }; })(); u.focusModal = true; CX.refresh(); break;
         case "publishall": { var pids = pendingIds(); u.menu = null; if (!pids.length) { CX.toast("Nothing to publish"); break; } try { goLive(pids); CX.toast("Published " + pids.length + " entr" + (pids.length === 1 ? "y" : "ies")); } catch (err) { CX.fail(err); } render(); break; }
+        case "resetdemo": u.menu = null; if (!window.confirm || window.confirm("Reset demo content? Unpublished and published edits made here are discarded in every open tab.")) { u.view = "content"; u.stack = []; u.split = false; CX.resetDemo(); } break;
         case "guide": u.guide = !u.guide; u.menu = null; render(); break;
         case "beat": u.guide = true; runBeat(parseInt(arg, 10)); break;
         case "agentrun": {

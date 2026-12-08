@@ -165,6 +165,27 @@
         emit("reset");
       },
 
+      // Whole-store snapshot (plain JSON) and its inverse. Used by CX_SYNC for
+      // persistence + cross-tab sync; listeners, the call hook and the
+      // translation dictionary are NOT part of it (they come from layer data).
+      serialize: function () {
+        return clone({ v: 1, modelReady: s.modelReady, entries: s.entries, releases: s.releases, events: s.events,
+          clockOffset: s.clockOffset, seq: s.seq, locales: LOCALES });
+      },
+      hydrate: function (st) {
+        if (!st || typeof st !== "object" || !Array.isArray(st.entries)) return false;
+        st = clone(st);
+        s.modelReady = !!st.modelReady;
+        s.entries = st.entries;
+        s.releases = Array.isArray(st.releases) ? st.releases : [];
+        s.events = Array.isArray(st.events) ? st.events : [];
+        s.clockOffset = +st.clockOffset || 0;
+        s.seq = +st.seq || 0;
+        if (Array.isArray(st.locales) && st.locales.length) setLocales(st.locales);
+        emit("hydrate");
+        return true;
+      },
+
       // Idempotent: a second call is a no-op and reports created:false.
       createModelIfMissing: function () {
         var created = !s.modelReady;
@@ -450,5 +471,79 @@
     LOCALES.length = 0; out.forEach(function (l) { LOCALES.push(l); });
     return LOCALES;
   }
+  // ── CX_SYNC: opt-in persistence + cross-tab sync for one store ──
+  // Snapshot envelope: { v, t, src, store, extra }. Every local change bumps v and writes the
+  // whole envelope to localStorage["cxsync:"+key] and posts it on BroadcastChannel("cxsync:"+key);
+  // other tabs also see it through the 'storage' event. Newest (v, then t, then src) wins; a remote
+  // snapshot is applied with `applying` set so it never echoes back. Works on file:// (separate
+  // tabs in one folder share localStorage + BroadcastChannel).
+  function syncOpen(store, o) {
+    o = o || {};
+    var key = String(o.key || "cx-demo"), skey = "cxsync:" + key;
+    var ls = o.storage || (function () { try { return global.localStorage; } catch (e) { return null; } })();
+    var tab = "t" + Math.random().toString(36).slice(2, 9);
+    var cur = { v: 0, t: 0, src: "" }, applying = false, timer = null, dirty = false, bc = null;
+    var readOnly = !!o.readOnly;
+
+    // Last write wins by wall clock (one machine, so no skew), then version, then tab id as a stable tiebreak.
+    function newer(a, b) { return a.t > b.t || (a.t === b.t && (a.v > b.v || (a.v === b.v && String(a.src) > String(b.src)))); }
+    function valid(x) { return !!(x && typeof x === "object" && typeof x.v === "number" && x.store && Array.isArray(x.store.entries)); }
+    function apply(snap) {
+      applying = true;
+      try { store.hydrate(snap.store); } finally { applying = false; }
+      cur = { v: snap.v, t: snap.t || 0, src: snap.src || "" };
+      if (o.onRemote) { try { o.onRemote(snap); } catch (e) { /* UI errors never break sync */ } }
+    }
+    function write() {
+      timer = null; dirty = false;
+      cur = { v: cur.v + 1, t: Date.now(), src: tab };
+      var snap = { v: cur.v, t: cur.t, src: tab, store: store.serialize(), extra: o.getExtra ? o.getExtra() : null };
+      try { if (ls) ls.setItem(skey, JSON.stringify(snap)); } catch (e) { if (global.console) console.warn("[cx-sync] could not persist", e); }
+      try { if (bc) bc.postMessage(snap); } catch (e) { /* channel closed */ }
+      return snap;
+    }
+    function flush() { timer = null; if (dirty && !readOnly) return write(); return null; }
+    // Debounce on a microtask (not a timer): background tabs throttle timers to >=1s, which would delay cross-tab sync.
+    function schedule() { if (readOnly) return; dirty = true; if (!timer) { timer = true; Promise.resolve().then(function () { if (timer) flush(); }); } }
+    function handle(snap) {
+      if (!valid(snap) || snap.src === tab) return false;
+      if (dirty && !readOnly) { cur.v = Math.max(cur.v, snap.v); flush(); return false; }   // our pending edit is newer (it was made after we last synced): it wins
+      if (!newer(snap, cur)) return false;
+      apply(snap);
+      return true;
+    }
+    function read() {
+      try { var raw = ls && ls.getItem(skey); var x = raw ? JSON.parse(raw) : null; return valid(x) ? x : null; } catch (e) { return null; }
+    }
+
+    if (o.channel !== false && typeof global.BroadcastChannel === "function") {
+      try { bc = new global.BroadcastChannel(skey); bc.onmessage = function (e) { handle(e.data); }; } catch (e) { bc = null; }
+    }
+    if (global.addEventListener) {
+      global.addEventListener("storage", function (e) {
+        if (e.key !== skey || !e.newValue) return;
+        try { handle(JSON.parse(e.newValue)); } catch (x) { /* bad payload */ }
+      });
+      global.addEventListener("pagehide", function () { flush(); });
+    }
+    store.on(function () { if (!applying) schedule(); });
+
+    return {
+      key: key, storageKey: skey, tabId: tab,
+      version: function () { return cur.v; },
+      // Adopt the persisted snapshot (if any). Returns it, or null when none exists.
+      restore: function () { var snap = read(); if (!snap) return null; apply(snap); return snap; },
+      commit: function () { dirty = true; return write(); },   // write now (bumps v)
+      touch: schedule,                                          // extra changed (view, sent): write soon
+      // Run fn (e.g. baseline seeding) without it counting as a user change.
+      quiet: function (fn) { var was = applying; applying = true; try { return fn(); } finally { applying = was; } },
+      // Forget the persisted snapshot (this tab keeps its in-memory state until the next commit).
+      clear: function () { try { if (ls) ls.removeItem(skey); } catch (e) { /* ignore */ } },
+      handle: handle, flush: flush, read: read,
+      close: function () { if (bc) { try { bc.close(); } catch (e) { /* ignore */ } bc = null; } }
+    };
+  }
+
+  global.CX_SYNC = { open: syncOpen };
   global.HOLO_CONTENT_MOCK = { create: create, DEFAULT_LOCALE: DEFAULT_LOCALE, LOCALES: LOCALES, STATUS_LABEL: STATUS_LABEL, setLocales: setLocales };
 })(window);

@@ -124,7 +124,7 @@
   function cxLayersSourceFiles() {
     const d = CX_PREVIEW_DIR;
     return ["index.html", "cx-core.js", "mock-content.js", "contentful-seed.js", "contentful-ui.js",
-      "slack-ui.js", "palmata-ui.js", "palmata-bridge.js", "aeo-core.js",
+      "slack-ui.js", "palmata-ui.js", "palmata-bridge.js", "aeo-core.js", "cx-satellite.js", "app-shell.html",
       "contentful.css", "slack.css", "palmata.css", "cx-shell.css", "preview.css"]
       .map(function (n) { return { src: d + n, dest: n }; })
       .concat([{ src: "../builder/styles/tokens.css", dest: "tokens.css" }]);
@@ -295,10 +295,19 @@
             aeoReport: !!reportFile,
             layersApp: !!layersFiles,
             layersContent: !!layersFiles && !!cxLayerData(state, "content"),
+            layersAeo: !!layersFiles && !!cxLayerData(state, "aeo"),
             contentLayer: packagedIds.indexOf("retailCab") >= 0 && !!cxLayerData(state, "content") && !!(state.apps && state.apps.retailCab && state.apps.retailCab.config),
           };
           if (packagedIds.length) {
-            const extra = layersFiles ? [{ href: "apps/retailCab/layers.html", name: layerOpts.layersContent ? "Contentful + Slack + Palmata (edit the storefront)" : "Palmata AEO (storefront + report)", blurb: "The storefront with the simulated Contentful editor (Edit in Contentful), Slack and Palmata tabs. Opens by double-click. Simulated data." }] : [];
+            const has = function (n) { return !!layersFiles && layersFiles.some(function (f) { return f.path === root + "apps/retailCab/" + n; }); };
+            const extra = [];
+            const card = function (n, name, blurb) { if (has(n)) extra.push({ href: "apps/retailCab/" + n, name: name, blurb: blurb }); };
+            card("storefront.html", "Storefront (with Edit in Contentful)", "The storefront with a floating Edit in Contentful button. Updates live when you publish in the Contentful tab. Simulated data.");
+            card("contentful.html", "Contentful editor", "The simulated Contentful editor, in its own tab. Publish here and the storefront tab updates.");
+            card("slack.html", "Slack", "The simulated Slack workspace, in its own tab.");
+            card("palmata.html", "Palmata AEO", "The simulated Palmata answer-engine visibility app, in its own tab.");
+            card("layers.html", "All in one view", "Storefront, Contentful, Slack and Palmata together on one page with a switcher. Simulated data.");
+            if (extra.some(function (c) { return c.href.indexOf("layers.html") < 0; })) layerOpts.sepPages = true;
             if (reportFile) extra.push({ href: "AEO_REPORT.html", name: "AEO Report", blurb: "Simulated answer-engine visibility report. Illustrative data." });
             payload.files.push({ path: root + "index.html", content: generateHubIndexHtml(state, packagedIds, extra) });
             payload.apps = packagedIds;
@@ -672,6 +681,82 @@
     ]).join("\n");
   }
 
+  // Per-export random key so two exports opened in one browser profile never share state.
+  function cxNewSyncKey() {
+    let r = "";
+    try {
+      if (global.crypto && global.crypto.getRandomValues) {
+        const a = new Uint8Array(6);
+        global.crypto.getRandomValues(a);
+        for (let i = 0; i < a.length; i++) r += (a[i] < 16 ? "0" : "") + a[i].toString(16);
+      }
+    } catch (e) { r = ""; }
+    if (!r) r = Math.random().toString(16).slice(2, 10) + Date.now().toString(16);
+    return "cx-" + r;
+  }
+
+  const CX_APP_PAGES = {
+    contentful: { file: "contentful.html", label: "Contentful", rootId: "contentful-root", rootClass: "ctf-root" },
+    slack:      { file: "slack.html",      label: "Slack",      rootId: "slack-root",      rootClass: "sl-root" },
+    palmata:    { file: "palmata.html",    label: "Palmata AEO", rootId: "palmata-root",   rootClass: "pm-root" },
+  };
+
+  // Standalone pages (LAYER_CONTRACT 5.4). Returns [{file, html}]. Empty when the
+  // baseline entries cannot be derived (the combined layers.html still ships).
+  function cxStandalonePages(by, layerData, brandName, storefrontHtml, content, aeo) {
+    const SEED = global.HOLO_CX_SEED;
+    if (!_cxExport || !SEED || !by["app-shell.html"]) return [];
+    const entries = SEED.build(SEED.snapshotFromConfig(_cxExport.brandConfig, _cxExport.products), { tone: (content || {}).tone });
+    entries.forEach(function (e) { if (e.fields && "url" in e.fields) e.fields.url = cxSafeUrl(e.fields.url); });
+    const syncKey = cxNewSyncKey();
+    const present = {};
+    if (content) { present.storefront = "storefront.html"; present.contentful = CX_APP_PAGES.contentful.file; present.slack = CX_APP_PAGES.slack.file; }
+    if (aeo) present.palmata = CX_APP_PAGES.palmata.file;
+    const meta = { brandName: brandName, entries: entries, siblings: present, syncKey: syncKey, products: cxScrub(_cxExport.products || []) };
+    const pageData = { meta: meta };
+    if (content) pageData.content = layerData.content;
+    if (aeo) pageData.aeo = layerData.aeo;
+    const json = inlineJson(pageData);
+    const sib = inlineJson(present);
+    const key = inlineJson(syncKey);
+    const sc = function (list) { return list.map(function (n) { return '<script src="cx/' + n + '"></script>'; }).join("\n  "); };
+    const css = function (app) { return ["tokens", "preview", "cx-shell", app].map(function (n) { return '<link rel="stylesheet" href="cx/' + n + '.css" />'; }).join("\n  "); };
+    const base = ["mock-content.js", "contentful-seed.js"].concat(aeo ? ["aeo-core.js"] : []).concat(["cx-core.js"]);
+    const lists = {
+      contentful: base.concat(["contentful-ui.js", "slack-ui.js"], aeo ? ["palmata-ui.js", "palmata-bridge.js"] : []),
+      slack: base.concat(["slack-ui.js"], aeo ? ["palmata-bridge.js"] : []),
+      palmata: base.concat(["palmata-ui.js"], content ? ["palmata-bridge.js"] : []),
+    };
+    const pages = [];
+    Object.keys(CX_APP_PAGES).forEach(function (app) {
+      if (!present[app]) return;
+      const c = CX_APP_PAGES[app];
+      const title = (brandName ? brandName + " — " : "") + c.label + " (simulated)";
+      const html = by["app-shell.html"]
+        .replace(/\{\{TITLE\}\}/g, function () { return escapeHtml(title); })
+        .replace(/\{\{APP\}\}/g, app)
+        .replace("{{ROOT_ID}}", c.rootId).replace("{{ROOT_CLASS}}", c.rootClass)
+        .replace("{{CSS_LINKS}}", function () { return css(app); })
+        .replace("{{LAYER_DATA}}", function () { return json; })
+        .replace("{{SCRIPTS}}", function () { return sc(lists[app]); })
+        .replace("{{SYNC_KEY}}", function () { return key; })
+        .replace("{{SIBLINGS}}", function () { return sib; });
+      pages.push({ file: c.file, html: html });
+    });
+    if (content && storefrontHtml.lastIndexOf("</body>") >= 0) {
+      // Storefront copy (index.html stays the clean plain storefront).
+      const cut = storefrontHtml.lastIndexOf("</body>");
+      const inject = [
+        "<script>window.CX_LAYER_DATA = " + json + ";</script>",
+        sc(["mock-content.js", "contentful-seed.js", "cx-core.js", "cx-satellite.js"]),
+        "<script>window.CX.boot({ mode: 'app', app: 'storefront', syncKey: " + key + ", siblings: " + sib + " });</script>",
+        "",
+      ].join("\n");
+      pages.push({ file: "storefront.html", html: storefrontHtml.slice(0, cut) + inject + storefrontHtml.slice(cut) });
+    }
+    return pages;
+  }
+
   // Resolves to [file entries] (page + cx/ support files), or null (layers absent / any failure).
   // `files` is the already-packaged payload; the storefront html is taken from it.
   function buildLayersAppFiles(state, root, files) {
@@ -696,9 +781,15 @@
       const brandName = (_cxExport && _cxExport.brandConfig && _cxExport.brandConfig.brand && _cxExport.brandConfig.brand.name) || (aeo && aeo.brand) || "";
       const html = generateLayersPageHtml(by["index.html"], layerData, brandName, sf.content);
       if (!html) throw new Error("layers page template changed");
-      const out = got.filter(function (g) { return g.dest !== "index.html"; })
-        .map(function (g) { return { path: appRoot + "cx/" + g.dest, content: g.text }; });
+      const asset = function (g) { return g.dest !== "index.html" && g.dest !== "app-shell.html" && (g.dest !== "cx-satellite.js" || !!content); };
+      const out = got.filter(asset).map(function (g) { return { path: appRoot + "cx/" + g.dest, content: g.text }; });
       out.push({ path: appRoot + "layers.html", content: html });
+      // One standalone page per app (separate browser tabs, kept in sync via CX_SYNC). Never fails the export.
+      try {
+        cxStandalonePages(by, layerData, brandName, sf.content, content, aeo).forEach(function (pg) { out.push({ path: appRoot + pg.file, content: pg.html }); });
+      } catch (e) {
+        if (typeof console !== "undefined" && console.warn) console.warn("[holo] Standalone app pages skipped:", e && e.message);
+      }
       return out;
     }).catch(function (err) {
       if (typeof console !== "undefined" && console.warn) console.warn("[holo] Layers app skipped:", err && err.message);
@@ -1022,6 +1113,8 @@
       '    <div class="grid">',
       cardHtml,
       "    </div>",
+      (extraCards || []).some(function (c) { return /apps\/retailCab\/(storefront|contentful|slack|palmata)\.html$/.test(c.href); })
+        ? '    <p class="sub" style="margin:28px 0 0;font-size:14px">Open them in separate tabs; they stay in sync (same browser).</p>' : "",
       "  </div>",
       "</body>",
       "</html>",
@@ -1111,7 +1204,7 @@
     if (!o || (!o.aeoReport && !o.contentLayer && !o.layersApp)) return [];
     const out = ["", "## Optional layers", ""];
     if (o.contentLayer) out.push("- **Content layer** — published content (hero, promo, collection, navigation, product copy, Spanish drafts) is data in `apps/retailCab/js/brand-config.js` under `BrandConfig.content`. Simulated Contentful model.");
-    if (o.layersApp) out.push("- **Layers app** — `apps/retailCab/layers.html` is the storefront with " + (o.layersContent ? "the **Edit in Contentful** editor, Slack and " : "") + "Palmata tabs (all simulated; nothing connects to a real account). Open it by double-click — no server needed.");
+    if (o.layersApp) out.push("- **Layers app** — `apps/retailCab/layers.html` is the storefront with " + (o.layersContent ? "the **Edit in Contentful** editor, Slack and " : "") + "Palmata tabs in one view (all simulated; nothing connects to a real account). Open it by double-click." + (o.sepPages ? " The same apps also open as separate pages in `apps/retailCab/` (" + (o.layersContent ? "`storefront.html`, `contentful.html`, `slack.html`" : "") + (o.layersContent && o.layersAeo ? ", " : "") + (o.layersAeo ? "`palmata.html`" : "") + "). Open them in separate tabs of the same browser and they stay in sync; publish in Contentful and the storefront tab updates." : ""));
     if (o.aeoReport) out.push("- **AEO report** — `AEO_REPORT.html` is a self-contained simulated answer-engine visibility report. Simulated, illustrative data.");
     return out.concat([""]);
   }
@@ -1419,7 +1512,7 @@
       "Leave Terminal open while you use it. Press Control + C in Terminal to stop.",
       "",
     ].concat(layerOpts && layerOpts.layersApp ? [
-      "**Contentful / Slack / Palmata tabs and \"Edit in Contentful\"** are in `apps/retailCab/layers.html` (also a card on the hub). It opens by double-click like everything else — no server needed.",
+      "**Contentful / Slack / Palmata and \"Edit in Contentful\"** are in `apps/retailCab/layers.html` (all in one view) and, as separate pages you can open in their own tabs, `apps/retailCab/storefront.html`, `contentful.html`, `slack.html` and `palmata.html` (also cards on the hub). They open by double-click like everything else — no server needed. Open them in separate tabs of the same browser and they stay in sync.",
       "",
     ] : []).concat(layerOpts && layerOpts.aeoReport ? [
       "`AEO_REPORT.html` (next to `index.html`) opens by double-click too — no server needed. It shows simulated, illustrative data.",

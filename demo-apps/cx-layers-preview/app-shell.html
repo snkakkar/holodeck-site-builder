@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!--
+  CX app shell: ONE standalone page per app (contentful.html / slack.html / palmata.html).
+  The exporter fills the double-brace placeholders below (written @NAME@ in this comment so a plain replace never touches it) (plain string replace) and writes the result next to the
+  storefront's index.html. Contract: LAYER_CONTRACT.md section 5.4. Must open by double-click (file://).
+
+  @TITLE@       text. HTML-escaped by the exporter. e.g. "Contentful - Acme (simulated)"
+  @APP@         "contentful" | "slack" | "palmata"
+  @ROOT_ID@     contentful-root | slack-root | palmata-root
+  @ROOT_CLASS@  ctf-root | sl-root | pm-root
+  @CSS_LINKS@   <link rel="stylesheet" href="..."> tags (tokens.css, preview.css, cx-shell.css, <app>.css)
+  @LAYER_DATA@  JSON for window.CX_LAYER_DATA (escape <, >, U+2028, U+2029 as < ...); includes meta
+  @SCRIPTS@     <script src="..."> tags in LAYER_CONTRACT 5.4 load order (NOT the boot call; that is below)
+  @SYNC_KEY@    JS string literal, e.g. "cx-3f9a1c" (same value in every page of one export)
+  @SIBLINGS@    JSON object: { "storefront": "index.html", "contentful": "contentful.html", ... } (only pages that exist)
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{TITLE}}</title>
+  <script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bx-theme');
+      document.documentElement.setAttribute('data-theme', saved === 'light' || saved === 'dark' ? saved : 'dark');
+    } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+  })();
+  </script>
+  {{CSS_LINKS}}
+</head>
+<body class="cx-appmode cx-app-{{APP}}">
+  <div class="cx-app">
+    <!-- Slim bar only when the app has storefront view controls (Contentful). Hidden for Slack / Palmata by CSS below. -->
+    <header class="cx-top" id="cx-top">
+      <div class="cx-brand"><span class="cx-logo" aria-hidden="true">◧</span><span class="cx-brand-t" id="cx-brandname">CX layers</span></div>
+      <div class="cx-spacer"></div>
+      <span class="cx-chip is-sim" id="cx-simchip" hidden>Simulated</span>
+      <div class="cx-view" hidden>
+        <button class="cx-viewbtn" id="cx-view-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="cx-view-pop"><span id="cx-view-label">Published · en-US</span><span class="cx-caret" aria-hidden="true">▾</span></button>
+        <div class="cx-pop" id="cx-view-pop" role="dialog" aria-label="Storefront view" hidden>
+          <div class="cx-pop-row"><span class="cx-lab">Storefront shows</span>
+            <span class="cx-seg" id="cx-mode" role="group" aria-label="Content view"><button data-mode="preview">Preview (drafts)</button><button data-mode="published" class="is-on">Published</button></span></div>
+          <div class="cx-pop-row"><span class="cx-lab">Locale</span><span class="cx-seg" id="cx-locale" role="group" aria-label="Locale"></span></div>
+          <div class="cx-pop-note">Applies to the Storefront tab (live in every open tab) and the Contentful live preview.</div>
+        </div>
+      </div>
+      <button class="cx-theme" id="cx-theme" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
+    </header>
+    <main class="cx-body">
+      <section class="cx-pane is-active" id="pane-{{APP}}"><div class="{{ROOT_CLASS}}" id="{{ROOT_ID}}"></div></section>
+    </main>
+  </div>
+  <div class="cx-toast" id="cx-toast" role="status"></div>
+  <style>
+    /* Each product skin already fills the page; the shell bar is only useful for the view popover (Contentful). */
+    .cx-app-slack #cx-top, .cx-app-palmata #cx-top { display: none; }
+    .cx-appmode .cx-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .cx-appmode .cx-pane { flex: 1; min-height: 0; }
+  </style>
+  <script>window.CX_LAYER_DATA = {{LAYER_DATA}};</script>
+  {{SCRIPTS}}
+  <script>
+  window.CX.boot({ mode: "app", app: "{{APP}}", syncKey: {{SYNC_KEY}}, siblings: {{SIBLINGS}} });
+  </script>
+</body>
+</html>

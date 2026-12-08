@@ -9,3 +9,24 @@
 .cx-btn:hover { filter: brightness(1.08); }
 .cx-card { border: 1px solid var(--hx-line); border-radius: 12px; background: var(--hx-surface); padding: .75rem 1rem; }
 .cx-tab[hidden], .cx-pane[hidden] { display: none !important; }
+
+/* ── Shell chrome: hide header, floating app switcher, back chip, full screen ── */
+.cx-top .cx-tabs { min-width: 0; flex: 0 1 auto; }
+.cx-app:fullscreen, .cx-app:-webkit-full-screen { background: var(--hx-bg); }
+.cx-app.cx-hdr-off .cx-top { display: none; }
+.cx-dock { display: none; position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 60; flex-direction: column; align-items: center; }
+.cx-app.cx-hdr-off .cx-dock { display: flex; }
+.cx-dock-h { width: 3rem; height: 1.125rem; padding: 0; border: 1px solid var(--hx-line-strong); border-top: 0; border-radius: 0 0 10px 10px; background: var(--hx-surface-solid); color: var(--hx-ink-2); font-size: .75rem; line-height: 1; opacity: .75; }
+.cx-dock:hover .cx-dock-h, .cx-dock:focus-within .cx-dock-h, .cx-dock.is-open .cx-dock-h { opacity: 1; }
+.cx-dock-h:focus-visible, .cx-dock-btn:focus-visible, .cx-dock-tab:focus-visible, .cx-back:focus-visible { outline: 2px solid var(--hx-accent); outline-offset: 2px; }
+.cx-dock-body { display: none; align-items: center; gap: .375rem; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 1rem); padding: .375rem; border: 1px solid var(--hx-line-strong); border-radius: 0 0 12px 12px; background: var(--hx-surface-solid); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
+.cx-dock:hover .cx-dock-body, .cx-dock:focus-within .cx-dock-body, .cx-dock.is-open .cx-dock-body { display: flex; }
+.cx-dock-tabs { display: inline-flex; gap: .125rem; }
+.cx-dock-tab, .cx-dock-btn { border: 0; border-radius: 8px; background: transparent; color: var(--hx-ink-2); padding: .3125rem .625rem; font-size: .7812rem; white-space: nowrap; }
+.cx-dock-tab:hover, .cx-dock-btn:hover { color: var(--hx-ink); background: var(--hx-surface); }
+.cx-dock-tab.is-active { background: var(--hx-accent); color: var(--hx-on-accent); font-weight: 600; }
+.cx-dock-btn { border: 1px solid var(--hx-line-strong); }
+.cx-fsbtn[hidden] { display: none; }
+.cx-back { position: fixed; left: 1rem; bottom: 1rem; z-index: 55; border: 1px solid var(--hx-line-strong); border-radius: 999px; background: var(--hx-accent); color: var(--hx-on-accent); padding: .4375rem .875rem; font-size: .8125rem; font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+.cx-back[hidden] { display: none; }
+@media (max-width: 40em) { .cx-top { gap: .5rem; padding: 0 .5rem; } .cx-brand { display: none; } .cx-top .cx-tabs { flex: 1 1 0; } .cx-top .cx-tab { padding: 0 .5rem; } }

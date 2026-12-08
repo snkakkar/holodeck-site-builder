@@ -27,6 +27,8 @@
   var modules = {};
   var opts0 = { mode: "standalone", storefrontSrc: null, frame: null };
   var frameEl = null, seeded = false;
+  var appMode = null;   // { app, siblings, syncKey } when booted with mode:"app" (one app per browser tab)
+  var sync = null;      // CX_SYNC handle (persistence + cross-tab sync), or null
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -35,7 +37,11 @@
   // ── storefront location ──
   var holoToken = "";
   try { holoToken = new URLSearchParams(window.location.search).get("holo") || ""; } catch (e) { /* no token */ }
-  function storefrontSrc() { return opts0.storefrontSrc || ("../retail-cab/" + (holoToken ? "?holo=" + encodeURIComponent(holoToken) : "")); }
+  function storefrontSrc() {
+    // App mode: the live-preview pane loads the sibling storefront page in "pane" mode (cx-satellite.js obeys postMessage).
+    if (appMode) { var sp = appMode.siblings.storefront; return sp ? sp + (sp.indexOf("?") < 0 ? "?" : "&") + "cxpane=1" : ""; }
+    return opts0.storefrontSrc || ("../retail-cab/" + (holoToken ? "?holo=" + encodeURIComponent(holoToken) : ""));
+  }
   function win() { try { return frameEl ? frameEl.contentWindow : null; } catch (e) { return null; } }
 
   // ── toast ──
@@ -49,7 +55,14 @@
   function fail(e) { toast(e && e.message ? e.message : String(e)); }
 
   // ═════════ layers + registry + tabs ═════════
+  // App mode: a capability can live in a sibling page (another tab) instead of this one.
+  function appHas(cap) {
+    if (!appMode) return false;
+    var layer = cap === "palmata" ? layers.aeo : layers.content;
+    return !!(layer.present && appMode.siblings[cap]);
+  }
   function has(cap) {
+    if (appMode && (cap === "contentful" || cap === "slack" || cap === "palmata") && appMode.app !== cap) return appHas(cap);
     if (cap === "contentful") return !!(layers.content.present && modules.contentful);
     if (cap === "slack") return !!(layers.content.present && modules.slack);
     if (cap === "palmata") return !!(layers.aeo.present && modules.palmata);
@@ -71,6 +84,7 @@
       return '<button class="cx-tab' + (t.id === state.tab ? " is-active" : "") + '" role="tab" data-tab="' + esc(t.id) + '">' + esc(t.label) +
         (t.badge ? ' <span class="cx-badge" data-badge="' + esc(t.id) + '" hidden>0</span>' : "") + "</button>";
     }).join("");
+    renderDock(list);
     $$(".cx-pane").forEach(function (p) {
       var id = p.id.replace(/^pane-/, "");
       p.classList.toggle("is-active", id === state.tab);
@@ -83,10 +97,80 @@
     });
   }
   function go(tab) {
+    if (appMode) {   // one app per tab: another app is another page
+      if (tab !== appMode.app) openSibling(tab);
+      return;
+    }
     if (!tabs().some(function (t) { return t.id === tab; })) tab = "storefront";
+    if (tab !== state.tab) state.prevTab = state.tab;
     state.tab = tab;
-    $$(".cx-tab").forEach(function (b) { b.classList.toggle("is-active", b.dataset.tab === tab); });
+    $$(".cx-tab, .cx-dock-tab").forEach(function (b) { b.classList.toggle("is-active", b.dataset.tab === tab); });
     $$(".cx-pane").forEach(function (p) { p.classList.toggle("is-active", p.id === "pane-" + tab); });
+    syncBack();
+  }
+  // ═════════ shell chrome: fullscreen, hide header, floating app switcher, back chip ═════════
+  var HDR_KEY = "cx-hdr-hidden";
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function renderDock(list) {
+    var box = $("#cx-dock-tabs"); if (!box) return;
+    box.innerHTML = list.map(function (t) {
+      return '<button type="button" class="cx-dock-tab' + (t.id === state.tab ? " is-active" : "") + '" data-tab="' + esc(t.id) + '">' + esc(t.label) + "</button>";
+    }).join("");
+  }
+  // After Edit in Contentful (or any hop away from the storefront) offer an obvious way back.
+  function syncBack() {
+    var b = $("#cx-back"); if (!b) return;
+    b.hidden = !(state.tab !== "storefront" && state.prevTab === "storefront" && !appMode);
+  }
+  function bindShell() {
+    var root = $(".cx-app"); if (!root) return;
+    var canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+    var fsBtns = $$(".cx-fsbtn");
+    function syncFs() {
+      var on = fsElement() === root;
+      fsBtns.forEach(function (b) {
+        b.hidden = !canFs;
+        b.textContent = b.classList.contains("cx-dock-fs") ? (on ? "Exit full screen" : "Full screen") : (on ? "✕" : "⛶");
+        b.title = on ? "Exit full screen (Esc)" : "Full screen";
+        b.setAttribute("aria-label", on ? "Exit full screen" : "Enter full screen");
+      });
+    }
+    function toggleFs() {
+      if (fsElement() === root) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+      var r = (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      if (r && r.catch) r.catch(function () { toast("Full screen was blocked here. Open this page in its own tab."); });
+    }
+    fsBtns.forEach(function (b) { b.addEventListener("click", toggleFs); });
+    document.addEventListener("fullscreenchange", syncFs);
+    document.addEventListener("webkitfullscreenchange", syncFs);
+    syncFs();
+
+    var dock = $("#cx-dock");
+    function setHidden(on, keep) {
+      root.classList.toggle("cx-hdr-off", on);
+      if (dock) { dock.classList.remove("is-open"); }
+      if (!keep) { try { sessionStorage.setItem(HDR_KEY, on ? "1" : "0"); } catch (e) { /* ignore */ } }
+    }
+    var h1 = $("#cx-hide"); if (h1) h1.addEventListener("click", function () { setHidden(true); });
+    var h2 = $("#cx-dock-show"); if (h2) h2.addEventListener("click", function () { setHidden(false); });
+    if (dock) {
+      var hd = $("#cx-dock-h");
+      if (hd) hd.addEventListener("click", function (e) { e.stopPropagation(); dock.classList.toggle("is-open"); });
+      dock.addEventListener("click", function (e) {
+        var b = e.target.closest(".cx-dock-tab"); if (b) { go(b.dataset.tab); dock.classList.remove("is-open"); }
+      });
+      document.addEventListener("click", function (e) { if (!e.target.closest("#cx-dock")) dock.classList.remove("is-open"); });
+    }
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "h" && e.key !== "H") return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
+      setHidden(!root.classList.contains("cx-hdr-off"));
+    });
+    try { if (sessionStorage.getItem(HDR_KEY) === "1") setHidden(true, true); } catch (e) { /* ignore */ }
+    var back = $("#cx-back");
+    if (back) back.addEventListener("click", function () { go("storefront"); });
   }
   function register(name, mod) {
     modules[name] = mod;
@@ -147,12 +231,13 @@
     }
   }
   function bindChrome() {
+    bindShell();
     var nav = $("#cx-tabs");
     if (nav) nav.addEventListener("click", function (e) { var b = e.target.closest(".cx-tab"); if (b) go(b.dataset.tab); });
     var mode = $("#cx-mode");
-    if (mode) mode.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; refresh(); } });
+    if (mode) mode.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { state.mode = b.dataset.mode; refresh(); syncTouch(); } });
     var loc = $("#cx-locale");
-    if (loc) loc.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { state.locale = b.dataset.locale; refresh(); } });
+    if (loc) loc.addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { state.locale = b.dataset.locale; refresh(); syncTouch(); } });
     var btn = $("#cx-view-btn"), pop = $("#cx-view-pop");
     function setPop(open) { if (!pop || !btn) return; pop.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); }
     if (btn && pop) {
@@ -371,7 +456,10 @@
         var id = inspectTarget(w, e.target);
         if (!id) return;
         e.preventDefault(); e.stopPropagation();
-        try { var pc = w.parent && w.parent.CX; if (pc && typeof pc.inspectHandler === "function") pc.inspectHandler(id); } catch (err) { /* cross-frame errors never break the storefront */ }
+        try { var pc = w.parent && w.parent.CX; if (pc && typeof pc.inspectHandler === "function") pc.inspectHandler(id); }
+        catch (err) {   // cross-origin host (separate file:// pages): tell it by message instead
+          try { w.parent.postMessage({ cxMsg: "inspect", id: id }, "*"); } catch (err2) { /* never break the storefront */ }
+        }
       }, true);
     }
     tagInspect(w, st.on);
@@ -476,6 +564,110 @@
   function frameReady(w) {
     try { var r = w && w.BrandConfig && w.Router && H.root(w.document); return !!(r && r.children.length); } catch (e) { return false; }
   }
+  // ── frames that may be cross-origin (separate file:// pages): same-origin = patch directly, else postMessage ──
+  function sameOrigin(el) { try { return !!(el && el.contentWindow && el.contentWindow.document); } catch (e) { return false; } }
+  function frameIsReady(el) {
+    if (!el) return false;
+    if (sameOrigin(el)) return frameReady(el.contentWindow);
+    if (el.__cxReady) return true;
+    try { el.contentWindow.postMessage({ cxMsg: "ping" }, "*"); } catch (e) { /* not loaded yet */ }
+    return false;
+  }
+  function patchFrame(el, p, popts) {
+    if (!el) return false;
+    if (sameOrigin(el)) return patchWin(el.contentWindow, p, popts);
+    try { el.contentWindow.postMessage({ cxMsg: "patch", p: p, opts: popts || {} }, "*"); return true; } catch (e) { return false; }
+  }
+  window.addEventListener("message", function (e) {
+    var d = e && e.data;
+    if (!d || typeof d !== "object" || typeof d.cxMsg !== "string") return;
+    if (d.cxMsg === "ready") {
+      $$("iframe").forEach(function (f) { try { if (f.contentWindow === e.source) f.__cxReady = true; } catch (x) { /* ignore */ } });
+    } else if (d.cxMsg === "inspect" && typeof d.id === "string" && typeof CX.inspectHandler === "function") {
+      CX.inspectHandler(d.id);
+    }
+  });
+
+  // ── app mode: siblings, hash commands, sync ──
+  function siblingLinks() {
+    var s = (appMode && appMode.siblings) || {}, order = [["storefront", "Storefront"], ["contentful", "Contentful"], ["slack", "Slack"], ["palmata", "Palmata"]];
+    return order.filter(function (o) { return s[o[0]]; }).map(function (o) { return { id: o[0], label: o[1], href: s[o[0]], self: !!(appMode && appMode.app === o[0]) }; });
+  }
+  function hashParams() {
+    var out = {};
+    String(window.location.hash || "").replace(/^#/, "").split("&").forEach(function (kv) {
+      var i = kv.indexOf("="); if (i > 0) { try { out[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); } catch (e) { /* skip */ } }
+    });
+    return out;
+  }
+  // Opens (or re-targets) the sibling page in its own named tab. Works on file://.
+  function openSibling(app, params) {
+    var href = appMode && appMode.siblings[app];
+    if (!href) { toast("The " + app + " page isn't part of this export."); return null; }
+    var h = ""; if (params) h = "#" + Object.keys(params).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&") + "&t=" + Date.now();
+    var w = null;
+    try { w = window.open(href + h, "cx-" + app); } catch (e) { w = null; }
+    if (w) { try { w.focus(); } catch (e2) { /* ignore */ } } else { window.location.href = href + h; }
+    return w;
+  }
+  // Small dismissible "Open: Storefront · Contentful · Slack · Palmata" strip. Hidden when fewer than two pages exist.
+  function renderSiblingStrip() {
+    var list = siblingLinks();
+    if (list.length < 2 || document.getElementById("cx-sibstrip")) return;
+    try { if (window.sessionStorage.getItem("cx-sibstrip-off") === "1") return; } catch (e) { /* storage blocked: show it */ }
+    var el = document.createElement("div");
+    el.id = "cx-sibstrip";
+    el.setAttribute("style", "position:fixed;left:12px;bottom:12px;z-index:2147483000;display:flex;gap:10px;align-items:center;padding:5px 8px 5px 12px;border-radius:999px;background:rgba(20,22,28,.92);color:#fff;font:600 12px/18px -apple-system,Segoe UI,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.3)");
+    el.innerHTML = '<span style="opacity:.7">Open:</span>' + list.map(function (l) {
+      return l.self ? '<b style="opacity:.55" title="This page">' + esc(l.label) + "</b>"
+        : '<a href="' + esc(l.href) + '" target="cx-' + esc(l.id) + '" style="color:#fff;text-decoration:underline">' + esc(l.label) + "</a>";
+    }).join('<span style="opacity:.4">·</span>') + '<button type="button" aria-label="Dismiss" style="border:0;background:transparent;color:#fff;opacity:.7;font-size:14px;line-height:1;padding:0 4px;cursor:pointer">×</button>';
+    el.querySelector("button").addEventListener("click", function () {
+      try { window.sessionStorage.setItem("cx-sibstrip-off", "1"); } catch (e) { /* ignore */ }
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    document.body.appendChild(el);
+  }
+  function syncTouch() { if (sync) sync.touch(); }
+  function startSync(o) {
+    if (sync || !store || !window.CX_SYNC) return;
+    var key = o.syncKey || (appMode && appMode.syncKey) || "cx-demo";
+    sync = window.CX_SYNC.open(store, {
+      key: key,
+      getExtra: function () { return { sent: state.sent, mode: state.mode, locale: state.locale }; },
+      onRemote: function (snap) {
+        var x = snap && snap.extra;
+        if (x) {
+          if (x.sent && typeof x.sent === "object") state.sent = x.sent;
+          if (x.mode === "preview" || x.mode === "published") state.mode = x.mode;
+          if (x.locale && M && M.LOCALES.some(function (l) { return l.id === x.locale; })) state.locale = x.locale;
+        }
+        if (state.ready) { buildReport(); refresh(); }
+      }
+    });
+    window.CX.sync = { active: true, key: key, storageKey: sync.storageKey, tabId: sync.tabId };
+  }
+  // Re-seeds the store from the baseline entries, clears the persisted snapshot and publishes the clean state to every tab.
+  function resetDemo() {
+    if (!sync || !store) return false;
+    var base = state.entries || [];
+    sync.clear();
+    sync.quiet(function () {
+      store.reset(); store.createModelIfMissing();
+      base.forEach(function (e) { store.seedPublished(e); });
+    });
+    state.sent = {}; state.mode = "published"; state.locale = DEF; state.selected = null;
+    sync.commit();
+    buildReport(); refresh(); toast("Demo content reset");
+    return true;
+  }
+  function applyHash() {
+    var h = hashParams();
+    if (appMode && appMode.app === "contentful" && h.entry && state.ready && store && CX.openEditor) {
+      if (store.getEntry(h.entry)) CX.openEditor(h.entry, null); else toast("No entry “" + h.entry + "” in this space yet");
+    }
+  }
+
   function applyToStorefront() {
     var w = win();
     if (!w || !state.ready || !layers.content.present) return;
@@ -524,7 +716,10 @@
       toast("Draft product “" + store.titleOf(r.product) + "” added to " + store.titleOf(r.collection));
       return r;
     };
-    A.focusEntry = function (id) { state.selected = id; state.highlight = id; go("contentful"); refresh(); state.highlight = null; };
+    A.focusEntry = function (id) {
+      if (appMode && appMode.app !== "contentful") return openSibling("contentful", { entry: id });
+      state.selected = id; state.highlight = id; go("contentful"); refresh(); state.highlight = null;
+    };
     A.save = function (id, fields, actor) { return store.upsertEntry({ id: id, type: store.getEntry(id).type, fields: fields, actor: actor || "You" }); };
     A.review = function (id, actor) { store.requestReview(id, actor); toast("Sent for review"); };
     A.approve = function (id, actor) { store.approve(id, actor); toast("Approved — ready to publish"); };
@@ -545,7 +740,7 @@
       toast("Translating…");
       return store.translate(id, locale, actor).then(function (res) {
         if (!res.changed.length) toast("Nothing to translate — " + locale + " is already filled");
-        else { state.locale = locale; state.mode = "preview"; refresh(); toast("Translated (" + res.changed.length + " fields) — draft, shown in Preview"); }
+        else { state.locale = locale; state.mode = "preview"; refresh(); syncTouch(); toast("Translated (" + res.changed.length + " fields) — draft, shown in Preview"); }
         return res;
       });
     };
@@ -565,8 +760,11 @@
     entries.forEach(function (e) { if (/^product-\d+$/.test(e.id) && e.fields.sku) state.cardIds[String(e.fields.sku)] = e.id; });
     if (layers.content.present && !seeded) {
       seeded = true;
-      store.createModelIfMissing();
-      entries.forEach(function (e) { store.seedPublished(e); });
+      var restored = sync ? sync.restore() : null;   // a persisted/synced snapshot wins over the layer-data baseline
+      if (!restored) {
+        var baseline = function () { store.createModelIfMissing(); entries.forEach(function (e) { store.seedPublished(e); }); };
+        if (sync && entries.length) { sync.quiet(baseline); sync.commit(); } else if (sync) sync.quiet(baseline); else baseline();
+      }
     }
     buildReport();
   }
@@ -602,11 +800,40 @@
     return frameEl;
   }
 
+  // Single-app boot (one browser tab per app, file://-safe). contentful / slack / palmata run their own UI
+  // full-page with no storefront iframe; "storefront" hands over to cx-satellite.js (loaded in the storefront page).
+  function bootApp(o, data) {
+    var meta = (window.CX_LAYER_DATA && window.CX_LAYER_DATA.meta) || o.meta || {};
+    var app = /^(contentful|slack|palmata|storefront)$/.test(o.app) ? o.app : "contentful";
+    appMode = { app: app, siblings: o.siblings || meta.siblings || {}, syncKey: o.syncKey || meta.syncKey || "cx-demo" };
+    state.tab = app;
+    if (app === "storefront") {
+      if (window.CX_SATELLITE && window.CX_SATELLITE.start) window.CX_SATELLITE.start({ syncKey: appMode.syncKey, siblings: appMode.siblings, meta: meta });
+      else if (window.console) console.warn("[cx] storefront app mode needs cx-satellite.js");
+      return Promise.resolve();
+    }
+    setLayers(data);
+    bindChrome();
+    state.products = Array.isArray(meta.products) ? meta.products.slice() : [];
+    state.brandName = meta.brandName || (data.aeo && data.aeo.brand) || "The brand";
+    var bl = $("#cx-brandname"); if (bl) bl.textContent = state.brandName;
+    if (o.sync !== false) startSync(o);
+    seedFromEntries(Array.isArray(meta.entries) ? meta.entries : []);
+    state.ready = true;
+    renderTabs(); refresh();
+    window.addEventListener("hashchange", applyHash);
+    applyHash();
+    renderSiblingStrip();
+    return Promise.resolve();
+  }
+
   function boot(o) {
     o = o || {};
     opts0.mode = o.mode || "standalone";
     if (o.storefrontSrc) opts0.storefrontSrc = o.storefrontSrc;
     var data = o.layers || window.CX_LAYER_DATA || {};
+    if (opts0.mode === "app") return bootApp(o, data);
+    if (o.sync) startSync(o);
     setLayers(data);
     bindChrome();
     renderTabs(); renderChrome();
@@ -623,7 +850,12 @@
 
     attachFrame(o.frame || (opts0.mode === "standalone" ? "sf-frame" : null));
     if (!frameEl) { state.ready = true; refresh(); return Promise.resolve(); }
-    if (opts0.mode === "standalone" && !frameEl.getAttribute("src") && !frameEl.hasAttribute("srcdoc")) frameEl.src = storefrontSrc();
+    if (opts0.mode === "standalone" && !frameEl.getAttribute("src") && !frameEl.hasAttribute("srcdoc")) {
+      // The builder hands a (possibly over-quota) storefront config to this page via window.name; pass it on
+      // so the nested storefront still receives it (retail-cab reads it only when its parent is same-origin).
+      try { if (holoToken && String(window.name).indexOf("holo-preview:") === 0) frameEl.name = window.name; } catch (e) { /* ignore */ }
+      frameEl.src = storefrontSrc();
+    }
     refresh();
     return Promise.all([
       (holoToken || opts0.mode !== "standalone" || o.exported) ? Promise.resolve([]) : fetch("../retail-cab/js/products.json").then(function (r) { return r.json(); }).catch(function () { return []; }),
@@ -645,6 +877,10 @@
     layers: layers, register: register, setLayers: setLayers, has: has, tabs: tabs, refresh: refresh,
     attachFrame: attachFrame, snapshot: snapshot, boot: boot,
     patchWin: patchWin, frameReady: frameReady, storefrontSrc: storefrontSrc,
+    patchFrame: patchFrame, frameIsReady: frameIsReady,
+    sync: null,            // { active, key, storageKey, tabId } once CX_SYNC is running
+    syncTouch: syncTouch, resetDemo: resetDemo,
+    siblings: siblingLinks, siblingStrip: renderSiblingStrip, openSibling: openSibling, appMode: function () { return appMode ? appMode.app : null; },
     inspectHandler: null,   // set by contentful-ui.js: function (entryId)
     openEditor: null,       // set by contentful-ui.js: function (entryId, from)
     recById: recById, recEntryId: recEntryId, ensureRelease: ensureRelease,

@@ -48,7 +48,19 @@
         </div>
       </div>
       <button class="cx-theme" id="cx-theme" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
+      <button class="cx-theme cx-fsbtn" id="cx-fs" type="button" aria-label="Enter full screen" title="Full screen">⛶</button>
+      <button class="cx-theme" id="cx-hide" type="button" aria-label="Hide header" title="Hide header (press H to toggle)">⌃</button>
     </header>
+    <!-- Floating app switcher: shown only while the header is hidden; opens on hover / focus / tap. -->
+    <div class="cx-dock" id="cx-dock">
+      <button class="cx-dock-h" id="cx-dock-h" type="button" aria-label="Show app switcher" title="App switcher (press H to show the header)"><span aria-hidden="true">⌄</span></button>
+      <div class="cx-dock-body">
+        <div class="cx-dock-tabs" id="cx-dock-tabs" role="group" aria-label="Switch app"></div>
+        <button class="cx-dock-btn cx-fsbtn cx-dock-fs" type="button">Full screen</button>
+        <button class="cx-dock-btn" id="cx-dock-show" type="button" title="Show header (H)">Show header</button>
+      </div>
+    </div>
+    <button class="cx-back" id="cx-back" type="button" hidden>← Back to Storefront</button>
 
     <main class="cx-body">
       <section class="cx-pane is-active" id="pane-storefront">
