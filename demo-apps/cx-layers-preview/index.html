@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Content + AEO layers — preview</title>
+  <!-- Theme boot (same convention as builder/index.html): saved bx-theme, else dark. -->
+  <script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('bx-theme');
+      document.documentElement.setAttribute('data-theme', saved === 'light' || saved === 'dark' ? saved : 'dark');
+    } catch (e) { document.documentElement.setAttribute('data-theme', 'dark'); }
+  })();
+  </script>
+  <link rel="stylesheet" href="../../builder/styles/tokens.css" />
+  <link rel="stylesheet" href="preview.css" />
+  <!-- Product skins: each mimics its real product and owns its own palette. -->
+  <link rel="stylesheet" href="contentful.css" />
+  <link rel="stylesheet" href="palmata.css" />
+  <link rel="stylesheet" href="slack.css" />
+</head>
+<body>
+  <div class="cx-app">
+    <header class="cx-top">
+      <div class="cx-brand" title="Content + AEO layers preview">
+        <span class="cx-logo" aria-hidden="true">◧</span>
+        <span class="cx-brand-t">CX layers</span>
+        <small id="cx-brandname">the default storefront</small>
+      </div>
+      <nav class="cx-tabs" id="cx-tabs" role="tablist" aria-label="Preview sections">
+        <button class="cx-tab is-active" role="tab" data-tab="storefront">Storefront</button>
+        <button class="cx-tab" role="tab" data-tab="contentful">Contentful <span class="cx-badge" id="cx-pending" hidden>0</span></button>
+        <button class="cx-tab" role="tab" data-tab="palmata">Palmata</button>
+        <button class="cx-tab" role="tab" data-tab="slack">Slack</button>
+      </nav>
+      <div class="cx-spacer"></div>
+      <span class="cx-chip is-sim" title="Nothing here connects to a real Contentful space, Palmata account or Slack workspace. Mock Contentful · Simulated Palmata · Simulated Slack">Simulated</span>
+      <div class="cx-view">
+        <button class="cx-viewbtn" id="cx-view-btn" type="button" aria-label="Storefront view options" aria-haspopup="true" aria-expanded="false" aria-controls="cx-view-pop">
+          <span id="cx-view-label">Published · en-US</span><span class="cx-caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="cx-pop" id="cx-view-pop" role="dialog" aria-label="Storefront view" hidden>
+          <div class="cx-pop-row"><span class="cx-lab">Storefront shows</span>
+            <span class="cx-seg" id="cx-mode" role="group" aria-label="Content view">
+              <button data-mode="preview">Preview (drafts)</button>
+              <button data-mode="published" class="is-on">Published</button>
+            </span></div>
+          <div class="cx-pop-row"><span class="cx-lab">Locale</span>
+            <span class="cx-seg" id="cx-locale" role="group" aria-label="Locale"></span></div>
+          <div class="cx-pop-note">Mock Contentful · Simulated Palmata · Simulated Slack. Applies to the Storefront tab and the Contentful live preview.</div>
+        </div>
+      </div>
+      <button class="cx-theme" id="cx-theme" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
+    </header>
+
+    <main class="cx-body">
+      <section class="cx-pane is-active" id="pane-storefront">
+        <div class="sf-wrap">
+          <div class="sf-ribbon" id="sf-ribbon"></div>
+          <iframe class="sf-frame" id="sf-frame" src="../retail-cab/" title="Storefront"></iframe>
+        </div>
+      </section>
+      <section class="cx-pane" id="pane-contentful"><div class="ctf-root" id="contentful-root"></div></section>
+      <section class="cx-pane" id="pane-palmata"><div class="pm-root" id="palmata-root"></div></section>
+      <section class="cx-pane" id="pane-slack"><div class="sl-root" id="slack-root"></div></section>
+    </main>
+  </div>
+  <div class="cx-toast" id="cx-toast" role="status"></div>
+
+  <script src="mock-content.js"></script>
+  <script src="aeo-fixture.js"></script>
+  <script src="app.js"></script>
+  <script src="contentful-ui.js"></script>
+  <script src="palmata-ui.js"></script>
+  <script src="slack-ui.js"></script>
+  <script>window.CX.boot();</script>
+</body>
+</html>
