@@ -201,7 +201,7 @@ test("HOLO_EXPORT_MODEL.profilePaneOps dispatches per facet key", () => {
 // The canonical impl lives in zip-exporter (HOLO_ZIP.safeSlug); pdf/pptx
 // delegate to it at runtime and only fall back to a local copy if HOLO_ZIP
 // is missing. That fallback previously used the OPPOSITE field order, so a
-// HOLO_ZIP-less load would rename the file. Load each exporter with HOLO_ZIP
+// HOLO_ZIP-less load would rename the file. (All three now share HOLO_SHARED.safeSlug.) Load each exporter with HOLO_ZIP
 // deliberately ABSENT to force the fallback, and prove all three now agree —
 // including a state where `name` and `project.customerName` differ (the case
 // the old reversed order got wrong).
@@ -209,7 +209,7 @@ function loadExporterSlug(relPath, exportName) {
   const src = readFileSync(join(ROOT, relPath), "utf8");
   // Fake `global` with NO HOLO_ZIP → exercises the local fallback path.
   // Everything the module reads at top level is guarded (`global.X || {}`).
-  const g = {};
+  const g = { HOLO_SHARED: win.HOLO_SHARED };
   // eslint-disable-next-line no-new-func
   new Function("global", "window", src)(g, g);
   return g[exportName].safeSlug;

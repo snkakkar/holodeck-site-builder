@@ -1777,7 +1777,72 @@
   }
 
   // ─── Public API ──────────────────────────────────────────────
+  // ─── Generic utilities shared by renderers/exporters ──────────
+  // Quote-safe HTML escape (text nodes AND attribute values).
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  // "#abc123" / "abc123" → "ABC123"; anything else → the caller's fallback.
+  function normHex6(c, fallback) {
+    var s = String(c == null ? "" : c).trim().replace(/^#/, "");
+    return /^[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : fallback;
+  }
+  // Filename slug used by every exporter (name → customerName → "demo").
+  function safeSlug(state) {
+    var candidate = (state && (state.name
+      || (state.project && state.project.customerName)
+      || "demo")) || "demo";
+    return String(candidate).toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "demo";
+  }
+  // State-path utilities: "personas[0].wishlistHeadline" against a root.
+  function parsePath(path) {
+    var out = [];
+    String(path || "").split(".").forEach(function (seg) {
+      var m = seg.match(/^([^\[]+)((?:\[\d+\])*)$/);
+      if (!m) { out.push(seg); return; }
+      out.push(m[1]);
+      var idx = m[2] || "";
+      var rx = /\[(\d+)\]/g;
+      var r;
+      while ((r = rx.exec(idx))) out.push(parseInt(r[1], 10));
+    });
+    return out;
+  }
+  function getAtPath(root, path) {
+    var parts = parsePath(path);
+    var cur = root;
+    for (var i = 0; i < parts.length; i++) {
+      if (cur == null) return undefined;
+      cur = cur[parts[i]];
+    }
+    return cur;
+  }
+  function setAtPath(root, path, value) {
+    var parts = parsePath(path);
+    if (!parts.length) return;
+    var cur = root;
+    for (var i = 0; i < parts.length - 1; i++) {
+      var key = parts[i];
+      var nextKey = parts[i + 1];
+      if (cur[key] == null) cur[key] = (typeof nextKey === "number") ? [] : {};
+      cur = cur[key];
+    }
+    cur[parts[parts.length - 1]] = value;
+  }
+
   global.HOLO_SHARED = {
+    // generic utilities
+    escapeHtml:              escapeHtml,
+    normHex6:                normHex6,
+    safeSlug:                safeSlug,
+    parsePath:               parsePath,
+    getAtPath:               getAtPath,
+    setAtPath:               setAtPath,
     // text helpers
     truncate:                truncate,
     cleanHeadline:           cleanHeadline,

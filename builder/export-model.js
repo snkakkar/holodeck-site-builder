@@ -37,33 +37,8 @@
   const PREVIEW  = global.HOLO_PREVIEW  || {};
   const STORE    = global.HOLO_STORE    || {};
 
-  // ─── State-path utilities ──────────────────────────────────────
-  // Ported verbatim from preview-renderer.js so this module has no
-  // hard dependency on HOLO_PREVIEW being loaded (it usually is, but
-  // the exporters must not throw if load order shifts). Resolve dotted/
-  // indexed paths like "personas[0].wishlistHeadline" against a root.
-  function parsePath(path) {
-    const out = [];
-    String(path || "").split(".").forEach(function (seg) {
-      const m = seg.match(/^([^\[]+)((?:\[\d+\])*)$/);
-      if (!m) { out.push(seg); return; }
-      out.push(m[1]);
-      const idx = m[2] || "";
-      const rx = /\[(\d+)\]/g;
-      let r;
-      while ((r = rx.exec(idx))) out.push(parseInt(r[1], 10));
-    });
-    return out;
-  }
-  function getAtPath(root, path) {
-    const parts = parsePath(path);
-    let cur = root;
-    for (let i = 0; i < parts.length; i++) {
-      if (cur == null) return undefined;
-      cur = cur[parts[i]];
-    }
-    return cur;
-  }
+  // parsePath/getAtPath live in holodeck-shared.js (loaded first).
+  const parsePath = SHARED.parsePath, getAtPath = SHARED.getAtPath;
 
   // ─── Shared exporter helpers ───────────────────────────────────
   // These were duplicated byte-for-byte in pdf-exporter.js and
@@ -1274,11 +1249,7 @@
 
   // Normalize the adapter brand into hex-without-# tokens the exporters use.
   function brandTheme(b) {
-    const hex = function (c, fallback) {
-      let s = String(c || fallback || "").trim();
-      if (s.charAt(0) === "#") s = s.slice(1);
-      return /^[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : fallback;
-    };
+    const hex = SHARED.normHex6;
     return {
       primary:   hex(b.primaryColor,   "B22234"),
       secondary: hex(b.secondaryColor, "1A5FA0"),

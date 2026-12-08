@@ -30,20 +30,8 @@
   // strip emoji/HTML here so no tofu reaches the PDF. Model fields are clean.
   const plainText = MODEL.plain || function (s) { return String(s == null ? "" : s); };
 
-  function safeSlug(state) {
-    if (global.HOLO_ZIP && global.HOLO_ZIP.safeSlug) return global.HOLO_ZIP.safeSlug(state);
-    // Fallback only when HOLO_ZIP hasn't loaded. Mirror the canonical
-    // zip-exporter logic exactly (field order + empty-guard) so a missing
-    // HOLO_ZIP can never rename an export differently than the ZIP does.
-    const candidate = (state && (state.name
-      || (state.project && state.project.customerName)
-      || "demo")) || "demo";
-    return String(candidate).toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 48) || "demo";
-  }
-  const hx = function (c) { const s = String(c || "").replace(/^#/, ""); return "#" + (/^[0-9a-fA-F]{6}$/.test(s) ? s : "1A1A2E"); };
+  const safeSlug = function (state) { return global.HOLO_SHARED.safeSlug(state); };
+  const hx = function (c) { return "#" + global.HOLO_SHARED.normHex6(c, "1A1A2E"); };
 
   // ─── Download entry ────────────────────────────────────────────
   function downloadDeckPdf(state) {

@@ -22,6 +22,7 @@ function loadZip() {
     const buf = fs.readFileSync(p);
     return { ok: true, status: 200, text: async () => buf.toString("utf8"), arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
   };
+  run("builder/holodeck-shared.js");
   run("builder/zip-exporter.js");
   return { win, ctx };
 }

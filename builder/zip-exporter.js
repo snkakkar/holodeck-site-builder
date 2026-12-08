@@ -1177,15 +1177,7 @@
   }
 
   // ─── Slug helper ─────────────────────────────────────────────
-  function safeSlug(state) {
-    const candidate = (state && (state.name
-      || (state.project && state.project.customerName)
-      || "demo")) || "demo";
-    return String(candidate).toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 48) || "demo";
-  }
+  function safeSlug(state) { return global.HOLO_SHARED.safeSlug(state); }
 
   // ─── Asset references ────────────────────────────────────────
   function collectAssetReferences(state) {
@@ -2417,11 +2409,7 @@
   }
 
   // ─── Misc helpers ────────────────────────────────────────────
-  function escapeHtml(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
+  function escapeHtml(s) { return global.HOLO_SHARED.escapeHtml(s); }
 
   // ═══════════════════════════════════════════════════════════════
   //  ZIP ENCODER (STORE / no compression)

@@ -145,10 +145,8 @@
     return node;
   }
 
-  function escapeHtml(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
+  // Quote-safe canonical escape lives in holodeck-shared.js (loaded first).
+  function escapeHtml(s) { return SHARED.escapeHtml(s); }
 
   // Resolve a CX component ID to its config entry (for embedded slides)
   const cxList = (plan.cxComponents || []);

@@ -42,42 +42,6 @@
   // against a root object. Used by the inline popover editor so every
   // text field on every preview slide can bind to its canonical state
   // location with a one-line declaration in the runtime manifest.
-  function parsePath(path) {
-    const out = [];
-    String(path || "").split(".").forEach(function (seg) {
-      const m = seg.match(/^([^\[]+)((?:\[\d+\])*)$/);
-      if (!m) { out.push(seg); return; }
-      out.push(m[1]);
-      const idx = m[2] || "";
-      const rx = /\[(\d+)\]/g;
-      let r;
-      while ((r = rx.exec(idx))) out.push(parseInt(r[1], 10));
-    });
-    return out;
-  }
-  function getAtPath(root, path) {
-    const parts = parsePath(path);
-    let cur = root;
-    for (let i = 0; i < parts.length; i++) {
-      if (cur == null) return undefined;
-      cur = cur[parts[i]];
-    }
-    return cur;
-  }
-  function setAtPath(root, path, value) {
-    const parts = parsePath(path);
-    if (!parts.length) return;
-    let cur = root;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const key = parts[i];
-      const nextKey = parts[i + 1];
-      if (cur[key] == null) cur[key] = (typeof nextKey === "number") ? [] : {};
-      // If we're indexing into something that wasn't an array, leave it alone.
-      cur = cur[key];
-    }
-    cur[parts[parts.length - 1]] = value;
-  }
-
   // ─── Shared copy generators ────────────────────────────────────
   // Pure helpers (pronouns, stance, BVS, journey, opener copy, slide
   // manifest) live in holodeck-shared.js so the in-builder preview
@@ -85,6 +49,7 @@
   // Local fallbacks here keep the preview from breaking if the shared
   // module fails to load (the build will still degrade gracefully).
   const SHARED = global.HOLO_SHARED || {};
+  const parsePath = SHARED.parsePath, getAtPath = SHARED.getAtPath, setAtPath = SHARED.setAtPath;
   function pronounsFor(value) {
     return SHARED.pronounsFor ? SHARED.pronounsFor(value) : { subj: "Her", obj: "her", poss: "her", nom: "she" };
   }
@@ -2312,10 +2277,7 @@
   //  dense fixed-width fields don't overflow. Local minimal versions
   //  (preview-renderer has no ebrow/ttl/fitS) matched to the demo's.
   // ═══════════════════════════════════════════════════════════════
-  function sfEsc(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
+  function sfEsc(s) { return SHARED.escapeHtml(s); }
   function sfNoEllipsis(s) { return String(s == null ? "" : s).replace(/\s*[…]+\s*$/, "").replace(/\.{3,}\s*$/, ""); }
   // Whole-word trim to a char budget (matches demo _cw/sfClip behavior).
   function sfFit(v, max) {
