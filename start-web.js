@@ -166,14 +166,27 @@ function waitForPort(name, port, { retries = 60, delayMs = 500 } = {}) {
   });
 }
 
+let publicServer = null; // http.Server from server.js, once started
+
 function shutdown(code) {
   if (shuttingDown) return;
   shuttingDown = true;
-  for (const c of children) {
-    try { c.kill("SIGTERM"); } catch (_) {}
+  const killChildren = () => {
+    for (const c of children) {
+      try { c.kill("SIGTERM"); } catch (_) {}
+    }
+    // Give children a moment to exit, then force-exit.
+    setTimeout(() => process.exit(code), 2000);
+  };
+  // Clean (signal) shutdown: stop accepting and let in-flight Gemini streams /
+  // uploads drain (up to 10s) BEFORE taking PostgREST/auth-shim down under them.
+  // Failure shutdowns (code != 0) skip the drain.
+  if (code === 0 && publicServer) {
+    const t = setTimeout(killChildren, 10000);
+    publicServer.close(() => { clearTimeout(t); killChildren(); });
+  } else {
+    killChildren();
   }
-  // Give children a moment to exit, then force-exit.
-  setTimeout(() => process.exit(code), 2000);
 }
 
 process.on("SIGTERM", () => { log("SIGTERM"); shutdown(0); });
@@ -220,5 +233,5 @@ process.on("SIGINT", () => { log("SIGINT"); shutdown(0); });
 
   log("both children healthy — starting public server (server.js)");
   // server.js binds $PORT and registers the reverse proxies to the children.
-  require("./server.js");
+  publicServer = require("./server.js");
 })();

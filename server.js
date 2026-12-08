@@ -13,6 +13,7 @@ const net = require("net");
 require("./load-dotenv").loadDotEnv(__dirname);
 
 const app = express();
+app.disable("x-powered-by");
 const port = process.env.PORT || 4173;
 const rootDir = __dirname;
 
@@ -41,6 +42,8 @@ app.use(
 app.use((_req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("X-Frame-Options", "SAMEORIGIN");
+  res.set("Strict-Transport-Security", "max-age=15552000");
+  res.set("Referrer-Policy", "strict-origin-when-cross-origin");
   next();
 });
 
@@ -103,10 +106,18 @@ const FETCH_TIMEOUT_SCRAPE_MS = 8000;
 async function fetchWithTimeout(url, opts, ms) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
+  // Optional caller signal (e.g. client disconnect) also aborts the fetch.
+  const outer = opts && opts.signal;
+  const onOuterAbort = () => controller.abort();
+  if (outer) {
+    if (outer.aborted) controller.abort();
+    else outer.addEventListener("abort", onOuterAbort, { once: true });
+  }
   try {
     return await fetch(url, { ...(opts || {}), signal: controller.signal });
   } finally {
     clearTimeout(timer);
+    if (outer) outer.removeEventListener("abort", onOuterAbort);
   }
 }
 
@@ -277,16 +288,37 @@ const RATE_LIMIT_MAX = Number(process.env.API_RATE_LIMIT_MAX || 150); // request
 const RATE_LIMIT_WINDOW_MS = Number(process.env.API_RATE_LIMIT_WINDOW_MS || 60000); // per window
 const _rateBuckets = new Map(); // key → { count, resetAt }
 
+// Drop expired buckets so a map doesn't grow by one entry per distinct caller forever.
+function sweepExpired(map) {
+  setInterval(function () {
+    const now = Date.now();
+    map.forEach(function (b, k) { if (now >= b.resetAt) map.delete(k); });
+  }, 60000).unref();
+}
+sweepExpired(_rateBuckets);
+
 function rateLimit(req, res, next) {
+  return rateLimitCheck(_rateBuckets, RATE_LIMIT_MAX, req, res, next);
+}
+
+// Independent per-route limiter (own buckets, same window) so one route's
+// traffic doesn't consume the Gemini budget.
+function makeRateLimit(max) {
+  const buckets = new Map();
+  sweepExpired(buckets);
+  return function (req, res, next) { return rateLimitCheck(buckets, max, req, res, next); };
+}
+
+function rateLimitCheck(buckets, max, req, res, next) {
   const key = (req.holoUser && req.holoUser.sub) || req.ip || "anon";
   const now = Date.now();
-  let bucket = _rateBuckets.get(key);
+  let bucket = buckets.get(key);
   if (!bucket || now >= bucket.resetAt) {
     bucket = { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
-    _rateBuckets.set(key, bucket);
+    buckets.set(key, bucket);
   }
   bucket.count += 1;
-  if (bucket.count > RATE_LIMIT_MAX) {
+  if (bucket.count > max) {
     const retry = Math.ceil((bucket.resetAt - now) / 1000);
     res.set("Retry-After", String(retry));
     console.log(`[gemini] 429 RATE_LIMIT user=${key} retry=${retry}s`);
@@ -398,7 +430,7 @@ async function uploadImageToGcsWithRetry(buffer, mime) {
 function signGcsUrl(objectPath) {
   const bucket = getGcsBucket();
   if (!bucket) return Promise.reject(new Error("GCS not configured"));
-  if (typeof objectPath !== "string" || objectPath.indexOf("ai/") !== 0) {
+  if (typeof objectPath !== "string" || !/^ai\/[A-Za-z0-9._\/-]+$/.test(objectPath) || objectPath.indexOf("..") !== -1) {
     return Promise.reject(new Error("Refusing to sign non-ai/ path"));
   }
   return bucket
@@ -513,12 +545,13 @@ function beginNdjson(res) {
   const writeLine = (obj) => { try { res.write(JSON.stringify(obj) + "\n"); } catch (_) {} };
   writeLine({ type: "start" });
   const heartbeat = setInterval(() => writeLine({ type: "ping" }), 10000);
+  const stop = () => clearInterval(heartbeat);
   const finish = (obj) => {
-    clearInterval(heartbeat);
+    stop();
     writeLine(obj);
     res.end();
   };
-  return { writeLine, finish };
+  return { writeLine, finish, stop };
 }
 
 // Upstream Gemini returns 429 (quota) / 503 (overloaded) under load. The
@@ -530,6 +563,7 @@ const GEMINI_UPSTREAM_RETRIES = 5;
 // gate can back off while the shared key is saturated.
 async function geminiFetch(url, opts, ms, adapt) {
   for (let attempt = 0; ; attempt++) {
+    if (opts && opts.signal && opts.signal.aborted) throw new Error("Request cancelled");
     const upstream = await fetchWithTimeout(url, opts, ms);
     const throttled = upstream.status === 429 || upstream.status === 503;
     if (throttled && adapt) adapt.onThrottle();
@@ -622,6 +656,10 @@ const GEMINI_TEXT_MAX = Math.max(1, Number(process.env.GEMINI_TEXT_CONCURRENCY |
 const GEMINI_IMAGE_MAX = Math.max(1, Number(process.env.GEMINI_IMAGE_CONCURRENCY || 16));
 const GEMINI_TEXT_GATE = createGate(GEMINI_TEXT_MAX);
 const GEMINI_IMAGE_GATE = createGate(GEMINI_IMAGE_MAX);
+const GEMINI_MAX_PROMPT_CHARS = 200 * 1024;
+const GEMINI_MAX_OUTPUT_TOKENS = 65536;
+function clampNum(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+
 const GEMINI_TEXT_ADAPT = createAdaptive(GEMINI_TEXT_GATE, GEMINI_TEXT_MAX, "text");
 const GEMINI_IMAGE_ADAPT = createAdaptive(GEMINI_IMAGE_GATE, GEMINI_IMAGE_MAX, "image");
 
@@ -694,6 +732,9 @@ app.post("/api/gemini/generate", requireHolodeckAuth, userInflightCap, rateLimit
   if (!prompt.trim()) {
     return res.status(400).json({ error: "prompt is required" });
   }
+  if (prompt.length > GEMINI_MAX_PROMPT_CHARS) {
+    return res.status(413).json({ error: "prompt is too large" });
+  }
   const model = allowedGeminiModel(body.model, GEMINI_TEXT_MODEL);
 
   // JSON output can be requested two ways:
@@ -730,8 +771,8 @@ app.post("/api/gemini/generate", requireHolodeckAuth, userInflightCap, rateLimit
       ? { thinkingLevel: "minimal" }
       : { thinkingBudget: 0 };
   }
-  if (typeof body.temperature === "number") generationConfig.temperature = body.temperature;
-  if (typeof body.maxOutputTokens === "number") generationConfig.maxOutputTokens = body.maxOutputTokens;
+  if (Number.isFinite(body.temperature)) generationConfig.temperature = clampNum(body.temperature, 0, 2);
+  if (Number.isFinite(body.maxOutputTokens)) generationConfig.maxOutputTokens = Math.floor(clampNum(body.maxOutputTokens, 1, GEMINI_MAX_OUTPUT_TOKENS));
 
   const payload = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -741,7 +782,10 @@ app.post("/api/gemini/generate", requireHolodeckAuth, userInflightCap, rateLimit
 
   // Begin the NDJSON response immediately so Heroku sees a first byte
   // long before its 30s limit (see beginNdjson).
-  const { writeLine, finish } = beginNdjson(res);
+  const { writeLine, finish, stop } = beginNdjson(res);
+  // Client hang-up aborts the upstream fetch (frees the gate slot) and stops the heartbeat.
+  const upstreamAc = new AbortController();
+  res.on("close", () => { stop(); upstreamAc.abort(); });
   const release = await acquireGeminiSlot(GEMINI_TEXT_GATE, res, writeLine);
   if (!release) return finish({ type: "error", error: "Request cancelled" });
 
@@ -753,6 +797,7 @@ app.post("/api/gemini/generate", requireHolodeckAuth, userInflightCap, rateLimit
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
       body: JSON.stringify(payload),
+      signal: upstreamAc.signal,
     }, FETCH_TIMEOUT_GEMINI_MS, GEMINI_TEXT_ADAPT);
 
     if (!upstream.ok) {
@@ -908,12 +953,15 @@ app.post("/api/gemini/generate-image", requireHolodeckAuth, userInflightCap, rat
 // The client calls this on project load to turn the stored gcs object
 // paths into displayable URLs (and again right before export). Paths
 // that can't be signed (not ai/, sign failure) are simply omitted from
-// the result — the caller leaves a placeholder. Permissive CORS so a
-// same-origin deck could refresh too (no cross-origin CORS: the call is
-// Bearer-gated and same-origin only); the bucket stays private
+// the result — the caller leaves a placeholder. No CORS headers are
+// set: the call is Bearer-gated and same-origin only; the bucket stays private
 // and only ai/ paths are signable (see signGcsUrl), so this exposes
 // nothing beyond the demo images it already generated.
-app.post("/api/asset/sign", requireHolodeckAuth, async (req, res) => {
+// Generous per-user caps (a project load signs up to 100 paths per call; a
+// save can upload dozens of inline photos) — a backstop, not a throttle.
+const signRateLimit = makeRateLimit(Number(process.env.ASSET_SIGN_RATE_MAX || 120));
+const uploadRateLimit = makeRateLimit(Number(process.env.ASSET_UPLOAD_RATE_MAX || 120));
+app.post("/api/asset/sign", requireHolodeckAuth, signRateLimit, async (req, res) => {
   if (!gcsConfigured()) {
     return res.status(503).json({ error: "GCS not configured", urls: {} });
   }
@@ -934,12 +982,14 @@ app.post("/api/asset/sign", requireHolodeckAuth, async (req, res) => {
 // uploaded a big file). Body is the raw image bytes with an image/* content
 // type (express.raw — the global JSON parser ignores non-JSON bodies).
 // Returns { path, url }: the client persists "gcs:" + path and displays url.
-// Auth-gated like /api/asset/sign; not run through rateLimit because a project
-// with many inline photos legitimately uploads dozens in a row.
+// Auth-gated like /api/asset/sign; uses its own generous per-user limiter (not the
+// shared Gemini rateLimit) because a project with many inline photos legitimately
+// uploads dozens in a row.
 const ASSET_UPLOAD_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 app.post(
   "/api/asset/upload",
   requireHolodeckAuth,
+  uploadRateLimit,
   express.raw({ type: ASSET_UPLOAD_MIMES, limit: "12mb" }),
   async (req, res) => {
     if (!gcsConfigured()) return res.status(503).json({ error: "GCS not configured" });
@@ -985,15 +1035,21 @@ app.post("/api/slides/create", requireHolodeckAuth, rateLimit, async (req, res) 
   const oauth = makeOAuthClient(redirectUriFor(req));
   if (!oauth) return res.status(503).json({ error: "OAuth client misconfigured." });
 
-  const refreshToken = await loadRefreshToken(email);
-  if (!refreshToken) {
-    // No consent yet → tell the client where to send the user.
-    const state = await signOAuthState(email);
-    const authUrl = oauth.generateAuthUrl({
-      access_type: "offline", prompt: "consent", scope: SLIDES_SCOPES,
-      login_hint: email, state: state,
-    });
-    return res.status(409).json({ auth_required: true, authUrl: authUrl });
+  let refreshToken;
+  try {
+    refreshToken = await loadRefreshToken(email);
+    if (!refreshToken) {
+      // No consent yet → tell the client where to send the user.
+      const state = await signOAuthState(email);
+      const authUrl = oauth.generateAuthUrl({
+        access_type: "offline", prompt: "consent", scope: SLIDES_SCOPES,
+        login_hint: email, state: state,
+      });
+      return res.status(409).json({ auth_required: true, authUrl: authUrl });
+    }
+  } catch (err) {
+    console.warn("[holodeck] slides auth lookup failed:", (err && err.message) || err);
+    return res.status(502).json({ error: "Couldn't start Google Slides export." });
   }
 
   try {
@@ -1464,7 +1520,11 @@ function imgProxyRateLimit(req, res, next) {
   const now = Date.now();
   let b = _imgProxyBuckets.get(key);
   if (!b || now >= b.resetAt) {
-    if (_imgProxyBuckets.size > 5000) _imgProxyBuckets.clear();
+    if (_imgProxyBuckets.size > 5000) {
+      // Evict expired first, then oldest-inserted, instead of a full reset.
+      _imgProxyBuckets.forEach(function (v, k) { if (now >= v.resetAt) _imgProxyBuckets.delete(k); });
+      while (_imgProxyBuckets.size > 5000) _imgProxyBuckets.delete(_imgProxyBuckets.keys().next().value);
+    }
     b = { count: 0, resetAt: now + 60000 };
     _imgProxyBuckets.set(key, b);
   }
@@ -1883,6 +1943,11 @@ const staticOptions = {
   setHeaders(res, filePath) {
     if (/\.html$/i.test(filePath)) {
       res.set("Cache-Control", "no-cache");
+    } else if (/[\\/]builder[\\/]vendor[\\/]/.test(filePath)) {
+      // Vendored third-party bundles (pptxgen, jspdf) change rarely.
+      res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+    } else if (/\.(?:png|jpe?g|gif|webp|svg|woff2?)$/i.test(filePath)) {
+      res.set("Cache-Control", "public, max-age=86400");
     } else if (/\.(?:js|mjs|css)$/i.test(filePath)) {
       // no-cache (not no-store): the browser may keep a copy but MUST
       // revalidate with the server every load, so an edited builder/demo
@@ -1900,11 +1965,32 @@ const staticOptions = {
   app.use("/" + dir, express.static(path.join(rootDir, dir), staticOptions));
 });
 const rootIndexFile = path.join(rootDir, "index.html");
-app.get(["/", "/index.html"], (_req, res) => {
+app.get("/index.html", (_req, res) => {
   res.set("Cache-Control", "no-cache");
   res.sendFile(rootIndexFile);
 });
 
-app.listen(port, () => {
+const server = app.listen(port, () => {
   console.log(`Holodeck server listening on port ${port}`);
 });
+// Above Heroku's router idle timeout (55s) so the router never reuses a socket we just closed.
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[holodeck] unhandledRejection:", (reason && reason.stack) || reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[holodeck] uncaughtException:", (err && err.stack) || err);
+  process.exit(1);
+});
+// Standalone (node server.js): drain in-flight streams/uploads (<=10s) on SIGTERM.
+// Under start-web.js the supervisor owns SIGTERM and drains via the exported server.
+if (require.main === module) {
+  process.on("SIGTERM", () => {
+    console.log("[holodeck] SIGTERM — draining");
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 10000).unref();
+  });
+}
+module.exports = server;
