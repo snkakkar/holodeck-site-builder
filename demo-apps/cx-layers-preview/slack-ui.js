@@ -284,13 +284,11 @@
       '<button type="button" class="sl-search" data-act="sim" data-what="Search" aria-label="Search workspace">' + ic("search", 14) + "Search " + esc(brand) + " Dev</button>" +
       '<span class="sl-tb-spacer"><button type="button" class="sl-tb-btn" data-act="sim" data-what="Help" aria-label="Help">' + ic("help", 16) + "</button></span></div>" +
       '<div class="sl-window">' +
-      '<nav class="sl-wsrail" aria-label="Workspaces"><span class="sl-ws is-on" aria-hidden="true">C<span class="sl-dot">3</span></span><span class="sl-ws" aria-hidden="true">D</span>' +
-      '<button type="button" class="sl-roundbtn" data-act="sim" data-what="Add workspace" aria-label="Add workspace">' + ic("plus", 16) + '</button><span class="sl-fill"></span>' +
-      '<button type="button" class="sl-roundbtn" data-act="sim" data-what="Create" aria-label="Create">' + ic("plus", 16) + '</button><button type="button" class="sl-roundbtn" data-act="sim" data-what="Do not disturb" aria-label="Pause notifications">' + ic("moon", 16) + "</button>" + avatar("jr") + "</nav>" +
-      '<nav class="sl-navrail" aria-label="Sections">' +
+      '<nav class="sl-navrail" aria-label="Workspace and sections"><span class="sl-ws is-on" role="img" aria-label="' + esc(brand) + ' Dev workspace, 3 unread" title="' + esc(brand) + ' Dev (3 unread)">' + esc(String(brand || "C").charAt(0).toUpperCase()) + '<span class="sl-dot" aria-hidden="true">3</span></span>' +
       [["home", "Home", 1], ["dm", "DMs"], ["bell", "Activity"], ["files", "Files"], ["apps", "Agents & tools"]].map(function (n) {
         return '<button type="button" class="sl-nav-i' + (n[2] ? " is-on" : "") + '" data-act="sim" data-what="' + esc(n[1]) + '"><span class="sl-ico">' + ic(n[0], 18) + "</span>" + esc(n[1]) + "</button>";
-      }).join("") + "</nav>" +
+      }).join("") + '<span class="sl-fill"></span>' +
+      '<button type="button" class="sl-roundbtn" data-act="sim" data-what="Create" aria-label="Create">' + ic("plus", 16) + '</button><button type="button" class="sl-roundbtn" data-act="sim" data-what="Do not disturb" aria-label="Pause notifications">' + ic("moon", 16) + "</button>" + avatar("jr") + "</nav>" +
       sidebarHtml(brand) +
       '<section class="sl-main" aria-label="#' + esc(cfg().channel) + '"><div class="sl-chead"><button type="button" class="sl-star" data-act="sim" data-what="Star channel" aria-label="Star channel">' + ic("star", 18) + '</button><h2 class="sl-cname" style=margin:0"># ' + esc(cfg().channel) + "</h2><span class=\"sl-fill\"></span>" +
       '<span class="sl-members" aria-label="4 members">' + avatar("jr") + avatar("pri") + avatar("marco") + "4</span>" +

@@ -68,6 +68,14 @@
     var first = nav[0] || { label: "", href: "" };
     var out = [];
     out.push(entry("hero-image", "ImageAsset", "Home hero image", { name: "Home hero image", title: "Home hero image", alt: "Hero background", url: str(s.heroUrl), focalX: "50", focalY: "50" }));
+    // Layer-generated images (built at site creation): data.images = { id: url }.
+    // Explicit extras.images wins; else read the live layer data (preview iframe).
+    var imgs = (extras && extras.images) || (global.CX && global.CX.layers && global.CX.layers.content && global.CX.layers.content.data && global.CX.layers.content.data.images) || {};
+    [["banner-anon", "Hero banner (anonymous visitors)"], ["banner-member", "Hero banner (signed-in members)"],
+     ["product-1", "New product photo 1"], ["product-2", "New product photo 2"], ["product-3", "New product photo 3"]].forEach(function (g) {
+      var u = str(imgs[g[0]]);
+      if (u) out.push(entry("img-" + g[0], "ImageAsset", g[1], { name: g[1], title: g[1], alt: g[1], url: u, focalX: "50", focalY: "50" }));
+    });
     arr(s.mediaLib).slice(0, MAX_MEDIA).forEach(function (m, i) {
       var id = m.id || "img-style-" + i, label = str(m.label) || "Lifestyle photo";
       out.push(entry(id, "ImageAsset", label, { name: label, title: label, alt: str(m.alt), url: str(m.url), focalX: "50", focalY: "50" }));

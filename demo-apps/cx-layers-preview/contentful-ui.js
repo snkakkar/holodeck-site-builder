@@ -709,6 +709,8 @@
       '<div class="ctf-mbody" data-scroll="modal">' + body + "</div>" + (foot ? "<footer class=\"ctf-mfoot\">" + foot + "</footer>" : "") + "</div></div>";
   }
   function mval(m, k) { return (m.v && m.v[k]) || ""; }
+  // Default image for a new banner: the generated anonymous-visitor banner when present.
+  function defaultImgId() { var a = store.getEntry("img-banner-anon"), im = imageAssets(); return a ? a.id : (im[0] ? im[0].id : ""); }
   function imageAssets() { return store.listEntries().filter(function (e) { return e.type === "ImageAsset"; }); }
   function bannerModalHtml(u) {
     var m = u.modal, imgs = imageAssets();
@@ -867,7 +869,7 @@
     var open = function (id, split) { u.view = "content"; CX.state.selected = id; u.stack = []; u.tab = "editor"; u.split = !!split; CX.refresh(); };
     if (n === 0) { CX.state.locale = DEF; u.channel = "web"; open("hero", true); }
     else if (n === 1) { u.view = "content"; CX.state.selected = null; u.split = false; var ag = agentList().filter(function (x) { return x.id === "content"; })[0]; try { Promise.resolve(ag.run()).catch(CX.fail); } catch (err) { CX.fail(err); } render(); }
-    else if (n === 2) { u.view = "content"; CX.state.selected = "home"; u.stackFor = "home"; u.stack = []; u.tab = "editor"; u.split = false; var im = imageAssets(); u.modal = { kind: "banner", entryId: "home", fieldId: "hero", v: { ctaLabel: "Order Now", media: im[0] ? im[0].id : "" } }; u.focusModal = true; CX.refresh(); }
+    else if (n === 2) { u.view = "content"; CX.state.selected = "home"; u.stackFor = "home"; u.stack = []; u.tab = "editor"; u.split = false; var im = imageAssets(); u.modal = { kind: "banner", entryId: "home", fieldId: "hero", v: { ctaLabel: "Order Now", media: defaultImgId() } }; u.focusModal = true; CX.refresh(); }
     else if (n === 3) { u.presOpen = true; open("hero", true); }
     else if (n === 4) open("collection", true);
     else if (n === 5) { var c = store.getEntry("collection"), items = c && refValue(c, TYPES[c.type].fields.filter(function (f) { return f.id === "items"; })[0] || { id: "items" }); open((items && items[0]) || "collection", true); }
@@ -936,7 +938,7 @@
       switch (act) {
         case "overlay": if (ev.target === el) { u.modal = null; render(); } break;
         case "stub": CX.toast(arg + " isn't part of this mock"); break;
-        case "replacehero": flushSave(); u.menu = null; CX.state.selected = "home"; u.stackFor = "home"; u.stack = []; u.tab = "editor"; u.view = "content"; u.split = false; (function () { var imgs1 = imageAssets(); u.modal = { kind: "banner", entryId: "home", fieldId: "hero", v: { ctaLabel: "Order Now", media: imgs1[0] ? imgs1[0].id : "" } }; })(); u.focusModal = true; CX.refresh(); break;
+        case "replacehero": flushSave(); u.menu = null; CX.state.selected = "home"; u.stackFor = "home"; u.stack = []; u.tab = "editor"; u.view = "content"; u.split = false; (function () { var imgs1 = imageAssets(); u.modal = { kind: "banner", entryId: "home", fieldId: "hero", v: { ctaLabel: "Order Now", media: defaultImgId() } }; })(); u.focusModal = true; CX.refresh(); break;
         case "publishall": { var pids = pendingIds(); u.menu = null; if (!pids.length) { CX.toast("Nothing to publish"); break; } try { goLive(pids); CX.toast("Published " + pids.length + " entr" + (pids.length === 1 ? "y" : "ies")); } catch (err) { CX.fail(err); } render(); break; }
         case "resetdemo": u.menu = null; if (!window.confirm || window.confirm("Reset demo content? Unpublished and published edits made here are discarded in every open tab.")) { u.view = "content"; u.stack = []; u.split = false; CX.resetDemo(); } break;
         case "guide": u.guide = !u.guide; u.menu = null; render(); break;
@@ -1057,7 +1059,7 @@
           if (!nd || !nt) break;
           if (ap[1] === "HeroBanner") {
             var imgs0 = imageAssets();
-            u.modal = { kind: "banner", entryId: host2.id, fieldId: nd.id, v: { ctaLabel: "Order Now", media: (imgs0[0] ? imgs0[0].id : "") } };
+            u.modal = { kind: "banner", entryId: host2.id, fieldId: nd.id, v: { ctaLabel: "Order Now", media: defaultImgId() } };
             u.focusModal = true; render(); break;
           }
           var no = {}; no[nt.fields[0].id] = "Untitled " + nt.label.toLowerCase();

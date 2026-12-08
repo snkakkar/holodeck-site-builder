@@ -677,7 +677,7 @@
       el("div", { class: "bx-simple-eyebrow", text: "Connected Storefront" }),
       el("h1", { class: "bx-simple-title", text: "Build a branded storefront" }),
       el("p", { class: "bx-simple-sub", text:
-        "Add the customer and their website. AI builds the catalog, imagery and shopping stylist, then hands you a live preview and a runnable ZIP." }),
+        "Add the customer and their website. AI builds the catalog, imagery and shopping stylist, then hands you a live preview (with Edit in Contentful and a Slack mock for the CX layers) and a runnable ZIP." }),
     ] : [
       el("div", { class: "bx-simple-eyebrow", text: "⚡ Holodeck" }),
       el("h1", { class: "bx-simple-title", text: "Build your Holodeck" }),
@@ -2065,7 +2065,7 @@
       const layerWork = appWork.then(function () {
         stopIfCancelled();
         if (!layerDefs.length) return;
-        onStatus(fracNow(), "Adding the CX layers…");
+        onStatus(fracNow(), "Adding the CX layers (copy + Contentful images)…");
         return Promise.all(layerDefs.map(function (def) {
           return buildCxLayer(def, { forceFresh: forceFresh, signal: signal })
             .catch(function () { return null; })
@@ -9784,7 +9784,7 @@
       id: "home-paths",
       getAnchor: function () { return document.querySelector("#bxPage [data-tour='paths']") || document.querySelector("#bxPage [data-tour='new-project']"); },
       title: "Other ways to start",
-      body: function () { return el("p", { text: "Prefer a multi-experience Holodeck or a Clienteling app? Those boxes sit below, and a teammate's published demos are one click away in Team Gallery. Contentful and Palmata are options you tick in the next step." }); },
+      body: function () { return el("p", { text: "Prefer a multi-experience Holodeck or a Clienteling app? Those boxes sit below, and a teammate's published demos are one click away in Team Gallery. Contentful and Palmata are checkboxes you tick in Step 1 of the next screen." }); },
     },
     {
       id: "home-profile",
@@ -9830,7 +9830,7 @@
       id: "simple-cards",
       getAnchor: function () { return document.querySelector(".bx-simple-cards"); },
       title: "Pick your experiences",
-      body: function () { return el("p", { text: "Each card becomes a slide and, for the apps, a working demo. Connected Storefront is the flagship — a full storefront that already covers intent-aware search, D360, Agentforce, personalization and Commerce Cloud." }); },
+      body: function () { return el("p", { text: "Each card becomes a slide and, for the apps, a working demo. Connected Storefront is the flagship — a full storefront that already covers intent-aware search, D360, Agentforce, personalization and Commerce Cloud. Tick Contentful or Palmata in Step 1 to add those layers too." }); },
     },
     {
       id: "simple-cab",
@@ -9856,7 +9856,7 @@
       id: "simple-build",
       getAnchor: simpleChip(3),
       title: "Build, preview, download",
-      body: function () { return el("p", { text: "Building can take several minutes. When it finishes you get a live storefront preview with a \"Take the tour\" walkthrough inside it, and a runnable ZIP that includes the same walkthrough." }); },
+      body: function () { return el("p", { text: "Building can take several minutes. When it finishes you get a live storefront preview (with Edit in Contentful and a \"Take the tour\" walkthrough), a simulated Slack workspace for the CX layers, and a runnable ZIP that works by double-click." }); },
       lastInSegment: true,
     },
   ];
@@ -9867,7 +9867,7 @@
       id: "sf-intro",
       getAnchor: function () { return document.querySelector(".bx-simple-head"); },
       title: "Build a branded storefront",
-      body: function () { return el("p", { text: "Add a customer and their website and AI builds the catalog, imagery and shopping stylist, then hands you a live preview and a runnable ZIP." }); },
+      body: function () { return el("p", { text: "Add a customer and their website and AI builds the catalog, imagery and shopping stylist, then hands you a live preview (with Edit in Contentful and a Slack mock for the CX layers) and a runnable ZIP." }); },
     },
     {
       id: "sf-setup",

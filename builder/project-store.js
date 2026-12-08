@@ -1439,6 +1439,9 @@
     }
     // Cross-app shared image pool.
     walkStringMap(state.retailImages);
+    // Contentful-layer images (banner-anon/-member, product-N), built at site
+    // creation and stored as { id: url } — same 7-day-signature concern.
+    walkStringMap(state.cxLayers && state.cxLayers.content && state.cxLayers.content.data && state.cxLayers.content.data.images);
     // Per-app product images: both the slice map and the nested config map.
     if (state.apps && typeof state.apps === "object") {
       Object.keys(state.apps).forEach(function (id) {

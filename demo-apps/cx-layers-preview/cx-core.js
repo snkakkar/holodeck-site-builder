@@ -263,19 +263,19 @@
     }
   }
 
-  // ═════════ storefront hooks (data-cx-*, legacy selectors as fallback) ═════════
-  function q1(d, hook, legacy) { return d.querySelector(hook) || (legacy ? d.querySelector(legacy) : null); }
-  function qa(d, hook, legacy) { var l = $$(hook, d); return l.length || !legacy ? l : $$(legacy, d); }
+  // ═════════ storefront hooks (data-cx-* only; CONTRACT 4.5) ═════════
+  function q1(d, hook) { return d.querySelector(hook); }
+  function qa(d, hook) { return $$(hook, d); }
   var H = {
-    banner: function (d) { return q1(d, '[data-cx-field="banner.message"]', "#top-banner-msg"); },
-    bannerBox: function (d) { var m = H.banner(d); return (m && m.closest(".top-banner-center")) || d.querySelector(".top-banner-center") || m; },
-    nav: function (d) { return qa(d, '[data-cx-slot="nav"] a', "#main-nav a"); },
-    hero: function (d) { return q1(d, '[data-cx-slot="hero"].hero-ks', ".hero.hero-ks"); },
-    heroTitle: function (h) { return q1(h, '[data-cx-field="hero.title"]', ".hero-title"); },
-    heroSub: function (h) { return q1(h, '[data-cx-field="hero.subtitle"]', ".hero-subtitle"); },
-    heroBtns: function (h) { return qa(h, '[data-cx-slot="hero.actions"] a', ".hero-actions a"); },
-    grid: function (d) { return q1(d, '[data-cx-slot="featured-grid"]', "#featured-grid"); },
-    root: function (d) { return q1(d, "[data-cx-root]", "#app-root"); }
+    banner: function (d) { return q1(d, '[data-cx-field="banner.message"]'); },
+    bannerBox: function (d) { var m = H.banner(d); return (m && m.parentNode) || m; },
+    nav: function (d) { return qa(d, '[data-cx-slot="nav"] a'); },
+    hero: function (d) { return q1(d, '[data-cx-slot="hero"].hero-ks'); },
+    heroTitle: function (h) { return q1(h, '[data-cx-field="hero.title"]'); },
+    heroSub: function (h) { return q1(h, '[data-cx-field="hero.subtitle"]'); },
+    heroBtns: function (h) { return qa(h, '[data-cx-slot="hero.actions"] a'); },
+    grid: function (d) { return q1(d, '[data-cx-slot="featured-grid"]'); },
+    root: function (d) { return q1(d, "[data-cx-root]"); }
   };
   function cardKey(c) {
     var sku = c.getAttribute("data-cx-sku");
@@ -428,7 +428,7 @@
     if (!el || !el.closest) return null;
     var t = el.closest("[data-cx-id]");
     if (t) return t.getAttribute("data-cx-id");
-    if (el.closest('[data-cx-field="banner.message"],.top-banner-center,#top-banner-msg')) return "promo";
+    if (el.closest('[data-cx-field="banner.message"],.top-banner-center')) return "promo";
     return null;
   }
   function ensureInspector(w, on) {

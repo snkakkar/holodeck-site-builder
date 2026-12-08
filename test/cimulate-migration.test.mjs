@@ -106,3 +106,21 @@ test("zip exporter no longer ships cimulate", () => {
   const src = fs.readFileSync(path.join(repo, "builder/zip-exporter.js"), "utf8");
   assert.ok(!/demo-apps\/cimulate/.test(src));
 });
+
+test("signAssets re-signs gcs tokens in cxLayers.content.data.images", async () => {
+  const ls = { getItem: () => null, setItem() {}, removeItem() {} };
+  const win = { localStorage: ls, HOLO_ENV: {} };
+  const fetchStub = async (_u, o) => {
+    const paths = JSON.parse(o.body).paths;
+    const urls = {}; paths.forEach((p) => { urls[p] = "https://storage.googleapis.com/b/" + p + "?X-Goog-Signature=fresh"; });
+    return { ok: true, json: async () => ({ urls }) };
+  };
+  const ctx = vm.createContext({ window: win, localStorage: ls, console, setTimeout, clearTimeout, URL, fetch: fetchStub });
+  ctx.self = win; ctx.globalThis = ctx; ctx.global = win;
+  vm.runInContext(fs.readFileSync(path.join(repo, "builder/project-store.js"), "utf8"), ctx, { filename: "project-store.js" });
+  const store = win.HOLO_STORE;
+  const st = { cxLayers: { content: { status: "ready", data: { images: { "banner-anon": "gcs:ai/x.png", "product-1": "https://cdn.example/p.jpg" } } } } };
+  await store.signAssets(st);
+  assert.match(st.cxLayers.content.data.images["banner-anon"], /^https:\/\/storage\.googleapis\.com\/b\/ai\/x\.png\?X-Goog-Signature=fresh/);
+  assert.equal(st.cxLayers.content.data.images["product-1"], "https://cdn.example/p.jpg");
+});

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
-  <title>Cavender's — Western Wear, Boots & Country Style</title>
+  <title>Loading…</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;500;600;700&family=Oswald:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -348,8 +348,9 @@
       function stampBrandSurfaces() {
       var b = (window.BrandConfig && window.BrandConfig.brand) || {};
       var name = b.name || "Cavender's";
-      var tagline = (b.pageTitleSuffix) || 'Western Wear, Boots & Country Style';
-      try { document.title = name + ' — ' + tagline; } catch (e) {}
+      // The Western tagline is Cavender's own; any other brand without a suffix gets its bare name.
+      var tagline = b.pageTitleSuffix || (name === "Cavender's" ? 'Western Wear, Boots & Country Style' : '');
+      try { document.title = tagline ? name + ' — ' + tagline : name; } catch (e) {}
 
       // ── Brand color → CSS tokens ──────────────────────────────────────────
       // The CSS :root block ships Cavender's red. When BrandConfig carries a

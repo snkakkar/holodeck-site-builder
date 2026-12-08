@@ -11,7 +11,15 @@
       { source: "Shop Boots", target: "Ver botas" },
       { source: "Boots built and tested for working days", target: "Botas hechas y probadas para días de trabajo" },
       { source: "Full-grain leather, cushioned insoles and resoleable soles — specs you can check, backed by a clear returns policy.", target: "Cuero de plena flor, plantillas acolchadas y suelas reparables: especificaciones verificables, con una política de devoluciones clara." },
-      { source: "See boot specs", target: "Ver especificaciones" }
+      { source: "See boot specs", target: "Ver especificaciones" },
+      { source: "Boots", target: "Botas" },
+      { source: "Hats", target: "Sombreros" },
+      { source: "Jeans", target: "Jeans" },
+      { source: "Apparel", target: "Ropa" },
+      { source: "Accessories", target: "Accesorios" },
+      { source: "Free Shipping on Orders $75+ · Free Returns to Any Store", target: "Envío gratis en pedidos de $75+ · Devoluciones gratis en cualquier tienda" },
+      { source: "Learn more", target: "Más información" },
+      { source: "New Arrivals", target: "Novedades" }
     ],
     tone: "Warm, plainspoken, rooted in the West",
     newItem: { name: "Men's Roper Boot", marketingCopy: "Classic roper silhouette, full-grain leather, built for the long haul.", badge: "New" },

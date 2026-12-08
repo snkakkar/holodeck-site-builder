@@ -393,8 +393,57 @@
     return d;
   }
 
+  // ── layer images (built at site creation, never live) ───────
+  // data.images = { id: url } for ids banner-anon, banner-member, product-1..3;
+  // data.imageStatus = { id: "generated" | "fallback" }. A missing/failed
+  // generated image falls back (deterministically) to the storefront's own
+  // hero / product image, or is omitted when the storefront has none.
+  function cssUrlOf(v) { var m = String(v == null ? "" : v).match(/url\(\s*(['"]?)(.*?)\1\s*\)/); return m ? m[2] : String(v == null ? "" : v); }
+  function fallbackImages(brandConfig, products) {
+    var copy = (brandConfig && brandConfig.copy) || {}, out = {};
+    var a = cssUrlOf(copy.heroImage), m = cssUrlOf(copy.heroImageSignedIn);
+    if (a) out["banner-anon"] = a;
+    if (m) out["banner-member"] = m;
+    arr(products).filter(function (p) { return p && p.name; }).slice(0, 3).forEach(function (p, i) {
+      if (typeof p.image === "string" && p.image) out["product-" + (i + 1)] = p.image;
+    });
+    return out;
+  }
+  var IMG_TIMEOUT_MS = 240000;
+  function addImages(rec, ctx, state, opts, onStatus) {
+    if (!rec || !rec.data || rec.status === "failed" || aborted(opts)) return rec;
+    var images = fallbackImages(ctx.brandConfig, ctx.products), st = {};
+    Object.keys(images).forEach(function (k) { st[k] = "fallback"; });
+    function done() { rec.data.images = images; rec.data.imageStatus = st; return rec; }
+    var F = global.HOLO_RETAILCABFOUND, gemini = global.HOLO_GEMINI;
+    if (!rec.usedGemini || !F || typeof F.generateContentLayerImages !== "function" || !gemini || typeof gemini.runImageJobs !== "function") return Promise.resolve(done());
+    onStatus("Creating Contentful images…", 0.6);
+    return Promise.resolve().then(function () {
+      var cx = typeof F.ctxFrom === "function" ? F.ctxFrom(state || {}) : {};
+      return withTimeout(F.generateContentLayerImages(cx, {
+        catalog: ctx.products, products: ctx.products, signal: opts.signal,
+        onProgress: function (d, t) { onStatus("Contentful images " + d + "/" + t + "…", 0.6 + (t ? 0.3 * d / t : 0)); }
+      }), IMG_TIMEOUT_MS, "Content layer images");
+    }).then(function (made) {
+      made = made || {};
+      Object.keys(made).forEach(function (k) {
+        if (typeof made[k] === "string" && made[k] && /^(banner-anon|banner-member|product-[1-3])$/.test(k)) { images[k] = made[k]; st[k] = "generated"; }
+      });
+    }).catch(function () { /* keep fallbacks */ }).then(done);
+  }
+
   // generate(state, { onStatus, signal, forceFresh }) -> Promise<record>. Never rejects.
   function generate(state, opts) {
+    opts = opts || {};
+    var onStatus = typeof opts.onStatus === "function" ? opts.onStatus : function () {};
+    return generateText(state, opts).then(function (rec) {
+      var ctx; try { ctx = contextFrom(state, opts); } catch (e) { return rec; }
+      return addImages(rec, ctx, state, opts, onStatus).then(function (r) {
+        return aborted(opts) && r && r.status !== "failed" ? record("failed", null, ctx, { _reason: "Cancelled" }) : r;
+      });
+    }).catch(function () { return Promise.resolve(null).then(function () { return record("failed", null, null, { _reason: "Content layer failed" }); }); });
+  }
+  function generateText(state, opts) {
     opts = opts || {};
     var onStatus = typeof opts.onStatus === "function" ? opts.onStatus : function () {};
     var ctx;
@@ -441,6 +490,7 @@
     validate: validate,
     fallback: fallback,
     deterministicDefaults: deterministicDefaults,
+    fallbackImages: fallbackImages,
     entryPlan: entryPlan,
     contextFrom: contextFrom
   };

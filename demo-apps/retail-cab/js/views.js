@@ -1055,8 +1055,8 @@
       '  <div class="lifestyle-image-side lifestyle-image-ks"></div>' +
       '  <div class="lifestyle-copy-side">' +
       '    <div class="lifestyle-label">' + escapeHtml(_copy.ourStoryLabel || 'OUR STORY') + '</div>' +
-      '    <h2 class="lifestyle-heading">' + escapeHtml(_copy.ourStoryHeading || (GEN_BRAND ? ('About ' + BRAND_NAME) : 'Family, Heritage & the West.')) + '</h2>' +
-      '    <p>' + escapeHtml(_copy.ourStoryBody || (GEN_BRAND ? ('Every ' + BRAND_NAME + ' product is chosen to help you express what makes you, you.') : ('Since 1965, ' + BRAND_NAME + ' has outfitted families in authentic western wear — boots, hats, and denim built to last and made to be lived in. Every piece is chosen to help you express what makes you, you.'))) + '</p>' +
+      '    <h2 class="lifestyle-heading">' + escapeHtml(_copy.ourStoryHeading || (GEN_BRAND || BRAND_NAME !== "Cavender's" ? ('About ' + BRAND_NAME) : 'Family, Heritage & the West.')) + '</h2>' +
+      '    <p>' + escapeHtml(_copy.ourStoryBody || (GEN_BRAND || BRAND_NAME !== "Cavender's" ? ('Every ' + BRAND_NAME + ' product is chosen to help you express what makes you, you.') : ('Since 1965, ' + BRAND_NAME + ' has outfitted families in authentic western wear — boots, hats, and denim built to last and made to be lived in. Every piece is chosen to help you express what makes you, you.'))) + '</p>' +
       '    <a href="' + _catHref(0, '/boots') + '" class="btn btn-dark">' + escapeHtml(_copy.ourStoryCta || 'Shop the Collection') + '</a>' +
       '  </div>' +
       '</section>';

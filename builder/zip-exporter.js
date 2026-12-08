@@ -532,7 +532,7 @@
   // Published-only content block derived from the baked storefront config.
   // Never carries drafts, prices/stock, slack, promoVariant or newItem.
   function buildContentBlock(SEED, brandConfig, products, data) {
-    const entries = SEED.build(SEED.snapshotFromConfig(brandConfig, products), { tone: data.tone });
+    const entries = SEED.build(SEED.snapshotFromConfig(brandConfig, products), { tone: data.tone, images: data.images });
     const loc = (data.locale && data.locale.id) ? data.locale : { id: "es", label: "Español" };
     const tmap = {};
     (Array.isArray(data.translations) ? data.translations : []).forEach(function (t) {
@@ -706,7 +706,7 @@
   function cxStandalonePages(by, layerData, brandName, storefrontHtml, content, aeo) {
     const SEED = global.HOLO_CX_SEED;
     if (!_cxExport || !SEED || !by["app-shell.html"]) return [];
-    const entries = SEED.build(SEED.snapshotFromConfig(_cxExport.brandConfig, _cxExport.products), { tone: (content || {}).tone });
+    const entries = SEED.build(SEED.snapshotFromConfig(_cxExport.brandConfig, _cxExport.products), { tone: (content || {}).tone, images: _cxExport.contentImages });
     entries.forEach(function (e) { if (e.fields && "url" in e.fields) e.fields.url = cxSafeUrl(e.fields.url); });
     const syncKey = cxNewSyncKey();
     const present = {};
@@ -714,7 +714,7 @@
     if (aeo) present.palmata = CX_APP_PAGES.palmata.file;
     const meta = { brandName: brandName, entries: entries, siblings: present, syncKey: syncKey, products: cxScrub(_cxExport.products || []) };
     const pageData = { meta: meta };
-    if (content) pageData.content = layerData.content;
+    if (content) pageData.content = layerData.content;   // images already baked + scrubbed
     if (aeo) pageData.aeo = layerData.aeo;
     const json = inlineJson(pageData);
     const sib = inlineJson(present);
@@ -776,7 +776,7 @@
       const by = {};
       got.forEach(function (g) { by[g.dest] = g.text; });
       const layerData = {};
-      if (content) layerData.content = cxScrub(content);
+      if (content) layerData.content = cxScrub(_cxExport && _cxExport.contentImages ? Object.assign({}, content, { images: _cxExport.contentImages }) : content);
       if (aeo) layerData.aeo = cxScrub(aeo);
       const brandName = (_cxExport && _cxExport.brandConfig && _cxExport.brandConfig.brand && _cxExport.brandConfig.brand.name) || (aeo && aeo.brand) || "";
       const html = generateLayersPageHtml(by["index.html"], layerData, brandName, sf.content);
@@ -807,7 +807,7 @@
       let entries = [];
       let brandName = aeo.brand || "";
       if (_cxExport) {
-        entries = SEED.build(SEED.snapshotFromConfig(_cxExport.brandConfig, _cxExport.products), { tone: (cxLayerData(state, "content") || {}).tone });
+        entries = SEED.build(SEED.snapshotFromConfig(_cxExport.brandConfig, _cxExport.products), { tone: (cxLayerData(state, "content") || {}).tone, images: _cxExport.contentImages });
         brandName = (_cxExport.brandConfig.brand && _cxExport.brandConfig.brand.name) || brandName;
         entries.forEach(function (e) { if (e.fields && "url" in e.fields) e.fields.url = cxSafeUrl(e.fields.url); });
       }
@@ -862,10 +862,12 @@
     const GEN = (typeof window !== "undefined") ? window.HOLO_RETAILCABGEN : null;
     const brandConfig = config.brandConfig || config;
     const products = config.products || config.catalog || [];
-    return bakeRetailCabImages(brandConfig, products).then(function (baked) {
-      _cxExport = { brandConfig: baked.brandConfig, products: baked.products };
+    const contentData0 = cxLayerData(state, "content");
+    return bakeRetailCabImages(brandConfig, products, contentData0 && contentData0.images).then(function (baked) {
+      // Layer data with images swapped to the baked local paths (never gcs:/signed).
+      const contentData = contentData0 ? Object.assign({}, contentData0, { images: baked.layerImages || {} }) : null;
+      _cxExport = { brandConfig: baked.brandConfig, products: baked.products, contentImages: baked.layerImages || {} };
       // Content layer: add BrandConfig.content (published entries only) when present.
-      const contentData = cxLayerData(state, "content");
       return (contentData ? loadCxSeed() : Promise.resolve(null)).then(function (SEED) {
         if (!SEED) return baked;
         try {
@@ -905,8 +907,8 @@
   // alongside the rewritten config. A failed fetch is logged and simply
   // leaves that one field pointing at its (still-live, for now) remote URL
   // rather than aborting the whole export.
-  function bakeRetailCabImages(brandConfig, products) {
-    if (typeof fetch !== "function") return Promise.resolve({ brandConfig: brandConfig, products: products, images: [] });
+  function bakeRetailCabImages(brandConfig, products, layerImages) {
+    if (typeof fetch !== "function") return Promise.resolve({ brandConfig: brandConfig, products: products, images: [], layerImages: {} });
     const urlToLocal = {};
     let n = 0;
     function isRemote(u) { return typeof u === "string" && /^https?:\/\//i.test(u); }
@@ -944,6 +946,9 @@
       if (isRemote(bc.copy.lifestyleImage)) localPathFor(bc.copy.lifestyleImage, 1400);
     }
     if (isRemote(bc.lifestyleImage)) localPathFor(bc.lifestyleImage, 1400);
+    // Contentful-layer images (data.images): baked like the hero photos.
+    layerImages = layerImages || {};
+    Object.keys(layerImages).forEach(function (k) { if (isRemote(layerImages[k])) localPathFor(layerImages[k], k.indexOf("banner") === 0 ? 1920 : 800); });
 
     // Downscale to maxW and re-encode as JPEG (white-filled so transparent
     // PNGs don't go black). Any failure returns the original bytes untouched.
@@ -1058,7 +1063,13 @@
         if (baked[bc.copy.lifestyleImage]) bc.copy.lifestyleImage = urlToLocal[bc.copy.lifestyleImage];
       }
       if (baked[bc.lifestyleImage]) bc.lifestyleImage = urlToLocal[bc.lifestyleImage];
-      return { brandConfig: bc, products: productsOut, images: images };
+      const layerOut = {};
+      Object.keys(layerImages).forEach(function (k) {
+        const u = layerImages[k];
+        if (baked[u]) layerOut[k] = urlToLocal[u];
+        else if (typeof u === "string" && u && !isRemote(u)) layerOut[k] = u;   // already local/data
+      });
+      return { brandConfig: bc, products: productsOut, images: images, layerImages: layerOut };
     });
   }
 

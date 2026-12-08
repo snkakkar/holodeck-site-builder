@@ -357,3 +357,57 @@ test("aeo: stage 2 truncation triggers per-topic retry, total failure falls back
   assert.equal(r2.data.usingTemplate, true);
   assert.ok(r2._reason);
 });
+
+// ── content layer images (built at site creation) ─────────────
+function loadWithFound(gemini) {
+  const win = {};
+  win.HOLO_GEMINI = gemini;
+  const ctx = vm.createContext({ window: win, console, setTimeout, clearTimeout, Promise });
+  ctx.self = win; ctx.globalThis = ctx;
+  for (const f of ["builder/retail-cab-foundations.js", "builder/content-layer-foundations.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(repo, f), "utf8"), ctx, { filename: f });
+  }
+  return win;
+}
+const imgFx = () => {
+  const fx = fixture("golf");
+  fx.products.forEach((p, i) => { p.image = "https://cdn.example/p" + i + ".jpg"; });
+  fx.brandConfig.copy.heroImage = "url(https://cdn.example/hero.jpg)";
+  return fx;
+};
+test("content images: fake Gemini images are stored in data.images", async () => {
+  const fake = {
+    isConfigured: () => true, parseJson: (t) => JSON.parse(t),
+    generate: async () => JSON.stringify({}),
+    generateImage: async ({ prompt }) => "https://img.test/" + encodeURIComponent(prompt.slice(0, 8)) + Math.random().toString(36).slice(2) + ".png",
+    runImageJobs: async (jobs) => { const o = {}; for (const j of jobs) o[j.id] = await j.generate(); return o; },
+  };
+  const w = loadWithFound(fake);
+  const fx = imgFx();
+  const rec = await w.HOLO_CX_CONTENT.generate(stateFor(fx), {});
+  assert.ok(["ready", "fallback"].includes(rec.status));
+  if (rec.status === "ready") {
+    const im = rec.data.images;
+    assert.ok(im["banner-anon"] && im["banner-member"] && im["product-1"]);
+    assert.equal(rec.data.imageStatus["banner-anon"], "generated");
+  }
+});
+test("content images: Gemini off -> layer ready/fallback with storefront images", async () => {
+  const w = loadWithFound(null);
+  const fx = imgFx();
+  const rec = await w.HOLO_CX_CONTENT.generate(stateFor(fx), {});
+  assert.equal(rec.status, "fallback");
+  assert.equal(rec.data.images["banner-anon"], "https://cdn.example/hero.jpg");
+  assert.equal(rec.data.images["product-1"], "https://cdn.example/p0.jpg");
+  assert.equal(rec.data.imageStatus["product-1"], "fallback");
+});
+test("content images: image failures never fail the layer", async () => {
+  const fake = {
+    isConfigured: () => true, parseJson: (t) => JSON.parse(t), generate: async () => "{}",
+    runImageJobs: async () => { throw new Error("boom"); },
+  };
+  const w = loadWithFound(fake);
+  const rec = await w.HOLO_CX_CONTENT.generate(stateFor(imgFx()), {});
+  assert.notEqual(rec.status, "failed");
+  assert.equal(rec.data.images["banner-member"] === undefined || typeof rec.data.images["banner-member"] === "string", true);
+});

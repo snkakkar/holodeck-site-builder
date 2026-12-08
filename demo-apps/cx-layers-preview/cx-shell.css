@@ -29,4 +29,4 @@
 .cx-fsbtn[hidden] { display: none; }
 .cx-back { position: fixed; left: 1rem; bottom: 1rem; z-index: 55; border: 1px solid var(--hx-line-strong); border-radius: 999px; background: var(--hx-accent); color: var(--hx-on-accent); padding: .4375rem .875rem; font-size: .8125rem; font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
 .cx-back[hidden] { display: none; }
-@media (max-width: 40em) { .cx-top { gap: .5rem; padding: 0 .5rem; } .cx-brand { display: none; } .cx-top .cx-tabs { flex: 1 1 0; } .cx-top .cx-tab { padding: 0 .5rem; } }
+@media (max-width: 40em) { .cx-top { gap: .5rem; padding: 0 .5rem; } .cx-brand { display: none; } .cx-top .cx-tabs { flex: 1 1 0; } .cx-top .cx-tab { padding: 0 .5rem; flex: none; } .cx-top .cx-tabs { overflow-x: auto; scrollbar-width: none; } .cx-top .cx-tabs::-webkit-scrollbar { display: none; } }
