@@ -652,6 +652,31 @@
       .then(function (made) { return Object.assign(result, made); });
   }
 
+  // ── Contentful-layer images ─────────────────────────────────
+  // 4-5 extra images for content the Contentful layer creates: the new hero
+  // banner in both audiences (anonymous + logged-in) and up to 3 new product
+  // shots. Keys are stable ids ("banner-anon", "banner-member", "product-1"…)
+  // so the layer can bind them to ImageAsset entries. Never throws; a failed
+  // image is simply absent from the result.
+  function generateContentLayerImages(cx, opts) {
+    opts = opts || {};
+    const gemini = window.HOLO_GEMINI;
+    if (!gemini || isAborted(opts)) return Promise.resolve({});
+    const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : function () {};
+    const categorySummary = categorySummaryFrom(opts.catalog);
+    const maxProducts = Math.max(0, Math.min(3, opts.productCount == null ? 3 : opts.productCount));
+    const jobs = [
+      { id: "banner-anon", prompt: heroPhotoPrompt(cx, "signedOut", categorySummary) },
+      { id: "banner-member", prompt: heroPhotoPrompt(cx, "signedIn", categorySummary) },
+    ];
+    (opts.products || []).slice(0, maxProducts).forEach(function (p, i) {
+      if (p && p.name) jobs.push({ id: "product-" + (i + 1), prompt: photoPrompt(p, cx) });
+    });
+    return gemini.runImageJobs(jobs.map(function (j) {
+      return { id: j.id, generate: function () { return gemini.generateImage({ prompt: j.prompt }); } };
+    }), { batchSize: 3, signal: opts.signal, onProgress: onProgress, sweep: true, label: "content-images" });
+  }
+
   window.HOLO_RETAILCABFOUND = {
     ctxFrom: ctxFrom,
     storefrontSchema: storefrontSchema,
@@ -662,5 +687,6 @@
     generateStyledPostPhotos: generateStyledPostPhotos,
     heroPhotoPrompt: heroPhotoPrompt,
     generateHeroImages: generateHeroImages,
+    generateContentLayerImages: generateContentLayerImages,
   };
 })();

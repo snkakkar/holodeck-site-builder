@@ -219,8 +219,9 @@
       var pr = productFor(String(val(t, "sku", DEF)));
       thumb = thumbHtml(pr && pr.image);
     }
-    var moveBtns = isList ? '<button type="button" class="ctf-iconbtn ctf-mv" aria-label="Move ' + esc(title) + ' up"' + (i > 0 ? ' data-act="refop" data-arg="up|' + def.id + "|" + i + '"' : " disabled") + ">↑</button>" +
-      '<button type="button" class="ctf-iconbtn ctf-mv" aria-label="Move ' + esc(title) + ' down"' + (i < n - 1 ? ' data-act="refop" data-arg="down|' + def.id + "|" + i + '"' : " disabled") + ">↓</button>" : "";
+    var rmBtn = isList ? "" : '<button type="button" class="ctf-btn is-sm is-danger" data-act="refop" data-arg="remove|' + def.id + "|" + i + '">Remove</button>';
+    var moveBtns = rmBtn + (isList ? '<button type="button" class="ctf-iconbtn ctf-mv" aria-label="Move ' + esc(title) + ' up"' + (i > 0 ? ' data-act="refop" data-arg="up|' + def.id + "|" + i + '"' : " disabled") + ">↑</button>" +
+      '<button type="button" class="ctf-iconbtn ctf-mv" aria-label="Move ' + esc(title) + ' down"' + (i < n - 1 ? ' data-act="refop" data-arg="down|' + def.id + "|" + i + '"' : " disabled") + ">↓</button>" : "");
     return '<div class="ctf-ref' + (isMedia ? " is-media" : "") + flashStyle(u, id) + '" data-menu-root' + (isList ? ' draggable="true" data-dref="' + def.id + "|" + i + '"' : "") + ">" +
       (isList ? '<span class="ctf-ref-drag" title="Drag to reorder" aria-hidden="true">' + ico("drag") + "</span>" : "") +
       '<div class="ctf-ref-head"><span class="ctf-ref-type">' + ico(TYPE_ICON[t.type] || "doc") + esc(typeName) + "</span>" + badge(t) + moveBtns +
@@ -241,6 +242,9 @@
       else allowed.forEach(function (t) { mi.push({ act: "addnew", arg: def.id + "|" + t, label: "Add new " + TYPES[t].label.toLowerCase() }); });
       add = '<div class="ctf-add is-empty" data-menu-root><button type="button" class="ctf-btn" aria-haspopup="menu" aria-expanded="' + open + '" data-act="menu" data-arg="' + mkey + '">' + ico("plus") + " Add content " + ico("caret") + "</button>" +
         (open ? menuHtml(mi) : "") + "</div>";
+    }
+    if (def.kind === "ref" && list.length && (def.refTypes || []).indexOf("HeroBanner") >= 0) {
+      add = '<div class="ctf-add is-empty"><button type="button" class="ctf-btn is-primary" data-act="addnew" data-arg="' + def.id + '|HeroBanner">' + ico("sparkle") + " Replace hero with a new banner</button></div>";
     }
     var inner = (isList ? '<div class="ctf-group-l">Items</div>' : "") + '<div class="ctf-refs">' + cards + "</div>" + add;
     return '<div class="ctf-field"><div class="ctf-fl">' + labelHtml + "</div>" + (isList ? '<div class="ctf-group">' + inner + "</div>" : inner) + "</div>";
@@ -438,14 +442,64 @@
       mk("Experiences", "brush", "stub", "Experiences", false) +
       mk("Optimization", "graph", "stub", "Optimization", false) +
       mk("Media", "image", "stub", "Media", false) +
-      mk("AI & Automations", "bolt", "stub", "AI & Automations", false) +
+      mk("AI & Automations", "bolt", "nav", "agents", u.view === "agents" && !editing) +
       mk("Apps", "apps", "stub", "Apps", false, ico("caret", "ctf-dim")) + "</nav>" +
-      '<div class="ctf-navright"><span class="ctf-env" title="Mock environment">' + esc(brandName()) + ' <span class="ctf-env-sep">&gt;</span> main ' + ico("rocket") + "</span>" +
+      '<div class="ctf-navright">' +
+      '<button type="button" class="ctf-btn is-sm' + (u.guide ? " is-primary" : "") + '" data-act="guide" aria-pressed="' + !!u.guide + '">' + ico("pointer") + " Demo script</button>" +
+      (pendingIds().length ? '<button type="button" class="ctf-btn is-sm is-primary" data-act="publishall">' + ico("rocket") + " Publish all (" + pendingIds().length + ")</button>" : "") +
+      '<span class="ctf-env" title="Mock environment">' + esc(brandName()) + ' <span class="ctf-env-sep">&gt;</span> main ' + ico("rocket") + "</span>" +
       '<button type="button" class="ctf-iconbtn" aria-label="Search" data-act="stub" data-arg="Search">' + ico("search") + "</button>" +
       '<button type="button" class="ctf-iconbtn" aria-label="Help" data-act="stub" data-arg="Help">' + ico("help") + "</button>" +
       '<button type="button" class="ctf-iconbtn" aria-label="Settings" data-act="stub" data-arg="Settings">' + ico("gear") + "</button>" +
       '<span class="ctf-avatar" role="img" aria-label="Demo user">DM</span>' +
-      '<button type="button" class="ctf-agents" data-act="stub" data-arg="Agents">' + ico("sparkle") + " Agents " + ico("caret", "ctf-dim") + "</button></div></header>";
+      '<div class="ctf-add is-right" data-menu-root><button type="button" class="ctf-agents" aria-haspopup="menu" aria-expanded="' + (u.menu === "agents") + '" data-act="menu" data-arg="agents">' + ico("sparkle") + " Agents " + ico("caret", "ctf-dim") + "</button>" +
+      (u.menu === "agents" ? agentsMenuHtml() : "") + "</div></div></header>";
+  }
+
+  // ════════ agents (mock) ════════
+  // Agents act with their own actor name, so every draft they make is
+  // attributed in the activity log. Nothing here calls a model: content and
+  // images were created at site-creation time; agents only draft from them.
+  function layerData() { return (CX.layers && CX.layers.content && CX.layers.content.data) || {}; }
+  function nextRec() {
+    var r = CX.report && CX.report();
+    var recs = (r && r.recommendations) || [];
+    for (var i = 0; i < recs.length; i++) {
+      var id = CX.recEntryId ? CX.recEntryId(recs[i]) : "";
+      if (!CX.state.sent[recs[i].id] && (recs[i].newEntry || store.getEntry(id))) return recs[i];
+    }
+    return null;
+  }
+  function agentList() {
+    var d = layerData(), bot = (d.slack && d.slack.botName) || "ContentfulBot", ni = d.newItem || {}, list = [];
+    list.push({ id: "content", actor: bot, name: bot, desc: "Drafts a new product and adds it to the homepage collection.", cta: "Draft new item",
+      run: function () { CX.actions.createDraftProduct({ name: ni.name || "New arrival", marketingCopy: ni.marketingCopy || "Just in: a new addition to the range.", badge: ni.badge || "New", collectionId: "collection", position: "start" }, bot); } });
+    if (CX.has && CX.has("sendRec")) {
+      var rec = nextRec();
+      list.push({ id: "palmata", actor: "Palmata", name: "Palmata AEO agent", desc: "Turns AEO recommendations into draft content updates.",
+        cta: rec ? "Draft: " + rec.title : "No recommendations left", off: !rec,
+        run: function () { var r = nextRec(); if (r) CX.actions.sendRec(r.id, "Palmata"); } });
+    }
+    list.push({ id: "translate", actor: "Translate agent", name: "Translate agent", desc: "Fills missing " + tgtLocale().toUpperCase() + " values on the open entry (or the hero).", cta: "Translate → " + tgtLocale().toUpperCase(),
+      run: function () { var id = CX.state.selected || "hero"; return Promise.resolve(CX.actions.translate(id, tgtLocale(), "Translate agent")).catch(CX.fail); } });
+    return list;
+  }
+  function agentEvents(a, n) {
+    return store.timeline().filter(function (ev) { return ev.actor === a.actor; }).slice(0, n);
+  }
+  function agentsMenuHtml() {
+    return '<div class="ctf-menu ctf-agentmenu" role="menu">' + agentList().map(function (a) {
+      return '<button type="button" role="menuitem" class="ctf-menu-i" data-act="agentrun" data-arg="' + esc(a.id) + '"' + (a.off ? " disabled" : "") + '><b>' + esc(a.name) + '</b><span class="ctf-sub">' + esc(a.cta) + "</span></button>";
+    }).join("") + '<button type="button" role="menuitem" class="ctf-menu-i" data-act="nav" data-arg="agents">View all agents &amp; activity</button></div>';
+  }
+  function agentsHtml() {
+    var cards = agentList().map(function (a) {
+      var ev = agentEvents(a, 3);
+      return '<article class="ctf-agent"><header><span class="ctf-avatar" aria-hidden="true">' + esc(a.name.charAt(0)) + "</span><div><h3>" + esc(a.name) + '</h3><p class="ctf-sub">' + esc(a.desc) + "</p></div></header>" +
+        (ev.length ? '<ul class="ctf-log">' + ev.map(function (x) { return "<li><div>" + esc(x.text) + "</div></li>"; }).join("") + "</ul>" : '<p class="ctf-sub">No activity yet.</p>') +
+        '<footer><button type="button" class="ctf-btn is-primary is-sm" data-act="agentrun" data-arg="' + esc(a.id) + '"' + (a.off ? " disabled" : "") + ">" + ico("sparkle") + " " + esc(a.cta) + "</button></footer></article>";
+    }).join("");
+    return '<div class="ctf-rels" data-scroll="agents"><div class="ctf-rels-in"><div class="ctf-lhead"><div><h1>AI &amp; Automations</h1><p class="ctf-sub">Agents work with your permissions. Everything they create is a draft, attributed to the agent. Simulated: no model is called.</p></div></div><div class="ctf-agents-grid">' + cards + "</div></div></div>";
   }
 
   // ════════ entries list ════════
@@ -604,6 +658,9 @@
     var bar = '<div class="ctf-locbar"><span class="ctf-sub">Editing locale</span><select class="ctf-select" data-sel="locale" data-fk="locale-sel" aria-label="Editing locale">' + M.LOCALES.map(function (l) { return '<option value="' + l.id + '"' + (l.id === loc ? " selected" : "") + ">" + esc(locName(l.id)) + " (" + l.id + ")</option>"; }).join("") + "</select>" +
       '<button type="button" class="ctf-btn is-sm" data-act="translate">' + ico("sparkle") + " Translate with AI → " + esc(tgt) + "</button></div>";
     var prod = "";
+    if (e.type === "HeroBanner" && store.getEntry("home")) {
+      bar += '<div class="ctf-replbar"><span class="ctf-sub">This banner is the homepage hero.</span><button type="button" class="ctf-btn is-primary is-sm" data-act="replacehero">' + ico("sparkle") + " Replace hero</button></div>";
+    }
     return bar + '<div class="ctf-card' + flashStyle(u, e.id) + '">' + fieldsHtml(u, e) + "</div>" + prod;
   }
 
@@ -661,9 +718,14 @@
         (area ? '<textarea class="ctf-input" rows="3" id="ctf-b-' + id + '" data-mf="' + id + '" placeholder="' + esc(ph) + '">' + esc(mval(m, id)) + "</textarea>" :
           '<input class="ctf-input" type="text" id="ctf-b-' + id + '" data-mf="' + id + '" data-fk="b-' + id + '" placeholder="' + esc(ph) + '" value="' + esc(mval(m, id)) + '" autocomplete="off">') + "</div>";
     };
+    var sel = function (id, label) {
+      var d = TYPES.HeroBanner.fields.filter(function (x) { return x.id === id; })[0];
+      return '<label class="ctf-bsel"><span class="ctf-flabel">' + esc(label) + '</span><select class="ctf-select" data-mf="' + id + '">' + d.options.map(function (o) { return "<option" + ((mval(m, id) || d.options[0]) === o ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") + "</select></label>";
+    };
     var body = f("name", "Name (internal)", "e.g. Seasonal banner") + f("heading", "Heading", "Short, on-brand headline") + f("body", "Body", "One or two sentences", true) + f("ctaLabel", "CTA label", "Order Now") +
-      '<div class="ctf-field"><div class="ctf-fl"><span class="ctf-flabel">Image</span> <span class="ctf-loc"><span class="ctf-sep">|</span> from existing Image with Focal Point entries</span></div><div class="ctf-imgpicks">' + (pick || '<p class="ctf-sub">No image entries yet.</p>') + "</div></div>";
-    return shell("Create new banner", "ctf-mt", body, '<button type="button" class="ctf-btn" data-act="modalclose">Cancel</button><button type="button" class="ctf-btn is-primary" data-act="bannercreate">Create and link banner</button>');
+      '<div class="ctf-field"><div class="ctf-fl"><span class="ctf-flabel">Image</span> <span class="ctf-loc"><span class="ctf-sep">|</span> from existing Image with Focal Point entries</span></div><div class="ctf-imgpicks">' + (pick || '<p class="ctf-sub">No image entries yet.</p>') + "</div></div>" +
+      '<div class="ctf-bsels">' + sel("mediaPosition", "Media position") + sel("theme", "Theme") + sel("size", "Size") + "</div>";
+    return shell("Create new banner", "ctf-mt", body, '<button type="button" class="ctf-btn" data-act="modalclose">Cancel</button><button type="button" class="ctf-btn" data-act="bannercreate" data-arg="draft">Create as draft</button><button type="button" class="ctf-btn is-primary" data-act="bannercreate" data-arg="live">Create and go live</button>');
   }
   function skuModalHtml(u) {
     var m = u.modal, q = (m.q || "").toLowerCase(), cur = store.getEntry(m.entryId), curSku = cur ? String(val(cur, "sku", DEF)) : "";
@@ -765,6 +827,50 @@
     if (el.hasAttribute("data-act")) return "act:" + el.getAttribute("data-act") + "|" + (el.getAttribute("data-arg") || "");
     return null;
   }
+  // Approve + publish entries in order (referenced entries first), skipping any
+  // that are already published or can't move. Used by "go live" / "Publish all".
+  function goLive(ids) {
+    ids.forEach(function (id) {
+      var x = store.getEntry(id);
+      if (!x) return;
+      if (x.status === "draft") A.review(id, "You");
+      x = store.getEntry(id);
+      if (x.status === "inReview") A.approve(id, "You");
+      x = store.getEntry(id);
+      if (x.status === "approved" || x.status === "scheduled") A.publishNow(id, "You");
+    });
+  }
+  var PUB_ORDER = ["ImageAsset", "HeroBanner", "PromoBanner", "ProductRef", "NavItem", "SiteSettings", "ContentPage", "ProductCollection", "LandingPage"];
+  function pendingIds() {
+    return store.listEntries().filter(function (x) { return x.status !== "published" || store.isDirty(x); })
+      .sort(function (a, b) { return PUB_ORDER.indexOf(a.type) - PUB_ORDER.indexOf(b.type); }).map(function (x) { return x.id; });
+  }
+  var BEATS = [
+    ["Create once, publish everywhere", "Opens the hero with live preview. Flip Web / App / Kiosk: same content on all three."],
+    ["Agent drafts, human edits", "ContentfulBot adds a draft product to the homepage collection. Open it from the activity log."],
+    ["Replace the hero banner", "Opens the banner form. Pick Create and go live: web, app and kiosk update."],
+    ["Presentation control", "Opens the hero. Change Content / Media position, theme, size in Presentation."],
+    ["Reorder the collection", "Opens Featured collection. Use ↑ ↓ or drag to put the new item first."],
+    ["Bind a SKU to commerce", "Opens a product. Use Bind SKU: price and stock stay external."],
+    ["Localize to Spanish", "Switches preview to Spanish and runs the Translate agent. New items stay English until translated."],
+    ["Review and release", "Opens Releases. Create a future-dated release, add entries, Run now."]
+  ];
+  function guideHtml() {
+    return '<aside class="ctf-guide" aria-label="Demo script"><header><h2>Demo script</h2><button type="button" class="ctf-iconbtn" aria-label="Close demo script" data-act="guide">' + ico("close") + "</button></header><ol>" +
+      BEATS.map(function (b, i) { return '<li><div><b>' + esc(b[0]) + '</b><p class="ctf-sub">' + esc(b[1]) + '</p></div><button type="button" class="ctf-btn is-sm" data-act="beat" data-arg="' + i + '">Go</button></li>'; }).join("") + "</ol>" + (pendingIds().length ? '<button type="button" class="ctf-btn is-primary is-block" data-act="publishall">' + ico("rocket") + " Publish all (" + pendingIds().length + ")</button>" : "") + "</aside>";
+  }
+  function runBeat(n) {
+    var u = UI(); flushSave(); u.menu = null; u.modal = null;
+    var open = function (id, split) { u.view = "content"; CX.state.selected = id; u.stack = []; u.tab = "editor"; u.split = !!split; CX.refresh(); };
+    if (n === 0) { CX.state.locale = DEF; u.channel = "web"; open("hero", true); }
+    else if (n === 1) { u.view = "content"; CX.state.selected = null; u.split = false; var ag = agentList().filter(function (x) { return x.id === "content"; })[0]; try { Promise.resolve(ag.run()).catch(CX.fail); } catch (err) { CX.fail(err); } render(); }
+    else if (n === 2) { u.view = "content"; CX.state.selected = "home"; u.stackFor = "home"; u.stack = []; u.tab = "editor"; u.split = false; var im = imageAssets(); u.modal = { kind: "banner", entryId: "home", fieldId: "hero", v: { ctaLabel: "Order Now", media: im[0] ? im[0].id : "" } }; u.focusModal = true; CX.refresh(); }
+    else if (n === 3) { u.presOpen = true; open("hero", true); }
+    else if (n === 4) open("collection", true);
+    else if (n === 5) { var c = store.getEntry("collection"), items = c && refValue(c, TYPES[c.type].fields.filter(function (f) { return f.id === "items"; })[0] || { id: "items" }); open((items && items[0]) || "collection", true); }
+    else if (n === 6) { Promise.resolve(A.translate("hero", tgtLocale(), "Translate agent")).catch(CX.fail); open("hero", true); }
+    else if (n === 7) { u.view = "releases"; CX.state.selected = null; u.split = false; CX.refresh(); }
+  }
   function render() {
     var u = UI(), id = curId(u), e = id ? store.getEntry(id) : null;
     if (CX.state.highlight && CX.state.highlight !== u.flash) { u.flash = CX.state.highlight; u.flashAt = Date.now(); }
@@ -778,10 +884,11 @@
     if (e && u.split) main = splitHtml(u, id);
     else if (e) main = editorHtml(u, id);
     else if (u.view === "releases") main = releasesHtml(u);
+    else if (u.view === "agents") main = agentsHtml();
     else main = listHtml(u);
     var navbar = e && u.split ? "" : navHtml(u);
     root.innerHTML = '<div class="ctf-app' + (e && u.split ? " is-split" : "") + '">' + navbar + '<div class="ctf-main">' + main + "</div>" +
-      '<footer class="ctf-foot">Mock Contentful - nothing is sent to a real space. Simulated, illustrative data.</footer>' + (u.modal ? modalHtml(u) : "") + "</div>";
+      '<footer class="ctf-foot">Mock Contentful - nothing is sent to a real space. Simulated, illustrative data.</footer>' + (u.modal ? modalHtml(u) : "") + (u.guide ? guideHtml() : "") + "</div>";
 
     Array.prototype.forEach.call(root.querySelectorAll("[data-scroll]"), function (el) { var k = el.getAttribute("data-scroll"); if (scr[k] != null) el.scrollTop = scr[k]; });
     var target = null;
@@ -826,6 +933,16 @@
       switch (act) {
         case "overlay": if (ev.target === el) { u.modal = null; render(); } break;
         case "stub": CX.toast(arg + " isn't part of this mock"); break;
+        case "replacehero": flushSave(); u.menu = null; CX.state.selected = "home"; u.stackFor = "home"; u.stack = []; u.tab = "editor"; u.view = "content"; u.split = false; (function () { var imgs1 = imageAssets(); u.modal = { kind: "banner", entryId: "home", fieldId: "hero", v: { ctaLabel: "Order Now", media: imgs1[0] ? imgs1[0].id : "" } }; })(); u.focusModal = true; CX.refresh(); break;
+        case "publishall": { var pids = pendingIds(); u.menu = null; if (!pids.length) { CX.toast("Nothing to publish"); break; } try { goLive(pids); CX.toast("Published " + pids.length + " entr" + (pids.length === 1 ? "y" : "ies")); } catch (err) { CX.fail(err); } render(); break; }
+        case "guide": u.guide = !u.guide; u.menu = null; render(); break;
+        case "beat": u.guide = true; runBeat(parseInt(arg, 10)); break;
+        case "agentrun": {
+          var ag = agentList().filter(function (x) { return x.id === arg; })[0];
+          u.menu = null;
+          if (ag && !ag.off) { try { Promise.resolve(ag.run()).catch(CX.fail); } catch (err) { CX.fail(err); } }
+          render(); break;
+        }
         case "nav":
           leave(u); u.view = arg; u.stack = []; u.type = arg === "content" ? "" : u.type; CX.state.selected = null; CX.refresh(); break;
         case "type": u.type = arg; u.menu = null; render(); break;
@@ -894,11 +1011,12 @@
           var nav0 = store.getEntry("nav-0"), bf = {
             name: String(bv.name || "").trim() || String(bv.heading).trim(), heading: String(bv.heading).trim(), body: bv.body || "",
             ctaLabel: String(bv.ctaLabel || "").trim() || "Order Now", ctaUrl: nav0 ? String(val(nav0, "path", DEF)) : "",
-            media: bv.media || "", contentPosition: "center", mediaPosition: "Full", theme: "Primary", size: "Large" };
+            media: bv.media || "", contentPosition: "center", mediaPosition: bv.mediaPosition || "Full", theme: bv.theme || "Primary", size: bv.size || "Large" };
           var nb = store.upsertEntry({ type: "HeroBanner", fields: bf, actor: "You" });
           u.modal = null;
           setRefs(u, bhost.id, bdef.id, bdef, bdef.kind === "ref" ? [nb.id] : refValue(bhost, bdef).concat([nb.id]));
-          CX.toast("Created “" + titleOf(nb) + "” and linked it. Approve and publish to take it live.");
+          if (arg === "live") { try { goLive([nb.id, bhost.id]); CX.toast("“" + titleOf(nb) + "” is live on web, app and kiosk"); } catch (err) { CX.fail(err); } }
+          else CX.toast("Created “" + titleOf(nb) + "” and linked it as a draft. Use Publish all to take it live.");
           break;
         }
         case "skubind": flushSave(); u.menu = null; u.modal = { kind: "sku", entryId: id, q: "" }; u.focusModal = true; render(); break;

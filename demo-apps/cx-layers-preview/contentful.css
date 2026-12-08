@@ -426,3 +426,24 @@ textarea.ctf-input { resize: vertical; min-height: 5.25rem; }
 .ctf-sugg-l { font-size: .75rem; color: var(--c-ink-3); }
 .ctf-sugg-chip { border: 1px solid var(--c-line-2); background: var(--c-bg); color: inherit; border-radius: 999px; padding: .1875rem .625rem; font-size: .75rem; cursor: pointer; }
 .ctf-sugg-chip:hover, .ctf-sugg-chip:focus-visible { border-color: var(--c-focus); color: var(--c-focus); }
+
+.ctf-agentmenu { min-width: 17rem; }
+.ctf-agentmenu .ctf-menu-i b { display: block; }
+.ctf-menu-i[disabled] { opacity: .5; cursor: default; }
+.ctf-agents-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; margin-top: 1rem; }
+.ctf-agent { border: 1px solid var(--c-line-2); border-radius: 8px; background: var(--c-bg); padding: 1rem; display: flex; flex-direction: column; gap: .75rem; }
+.ctf-agent > header { display: flex; gap: .75rem; align-items: flex-start; }
+.ctf-agent h3 { margin: 0; font-size: .9375rem; }
+.ctf-agent footer { margin-top: auto; }
+
+.ctf-btn.is-danger { color: var(--c-red); }
+.ctf-replbar { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: .875rem; padding: .5rem .75rem; border: 1px solid var(--c-line-2); border-radius: 8px; background: var(--c-bg-3); }
+.ctf-bsels { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .75rem; }
+.ctf-bsel { display: flex; flex-direction: column; gap: .25rem; }
+.ctf-guide { position: fixed; top: 3.5rem; right: .75rem; bottom: .75rem; width: min(22rem, calc(100vw - 1.5rem)); z-index: 60; overflow: auto; background: var(--c-bg); border: 1px solid var(--c-line-2); border-radius: 10px; box-shadow: var(--c-pop); padding: .75rem 1rem; }
+.ctf-guide header { display: flex; justify-content: space-between; align-items: center; }
+.ctf-guide h2 { margin: 0; font-size: 1rem; }
+.ctf-guide ol { list-style: none; counter-reset: beat; margin: .5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.ctf-guide li { counter-increment: beat; display: flex; gap: .625rem; align-items: flex-start; justify-content: space-between; padding: .5rem 0; border-top: 1px solid var(--c-line-2); }
+.ctf-guide li b::before { content: counter(beat) ". "; }
+.ctf-guide li p { margin: .125rem 0 0; }
