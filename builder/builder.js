@@ -84,6 +84,18 @@
   // would be awkward.
   let _geminiReady = false;
 
+  // Gemini-response coercers shared by the story extractors (strings stay
+  // strings; arrays drop empties; objects keep only non-[TODO] string values).
+  function coerceStr(v) { return typeof v === "string" ? v : ""; }
+  function coerceArr(v) { return Array.isArray(v) ? v.filter(function (x) { return x != null && x !== ""; }) : []; }
+  function coerceClean(v) { const t = String(v || "").trim(); return /^\[TODO/i.test(t) ? "" : t; }
+  function coerceObj(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    const out = {};
+    Object.keys(v).forEach(function (k) { const s = coerceStr(v[k]).trim(); if (s && !/^\[TODO/i.test(s)) out[k] = s; });
+    return out;
+  }
+
   // ─── DOM helpers ──────────────────────────────────────────────
   function $(sel, root) { return (root || document).querySelector(sel); }
   function el(tag, attrs, children) {
@@ -331,7 +343,10 @@
       render();
     };
   }
+  // Bumped by every goBuilder/goHome so a slow earlier open can't apply late.
+  let _openToken = 0;
   function goHome() {
+    _openToken++;
     // Save BEFORE tearing down state. The cache write is synchronous so
     // data is safe instantly; we still chain so a slow Neon write can't
     // be cancelled by the teardown.
@@ -350,6 +365,7 @@
     }).catch(navFailed("Couldn't save before leaving. Returning to projects."));
   }
   function goBuilder(projectId) {
+    const openTok = ++_openToken;
     function emergencyNormalizeState(raw) {
       const s = (raw && typeof raw === "object") ? raw : {};
       const obj = function (v, d) { return (v && typeof v === "object" && !Array.isArray(v)) ? v : d; };
@@ -448,6 +464,7 @@
       toast("Recovered project from a legacy data shape issue.");
     }
     STORE.loadProject(projectId).then(function (state) {
+      if (openTok !== _openToken) return;   // superseded by a newer open / goHome
       openSource = (STORE.lastLoadSource && STORE.lastLoadSource()) || "server";
       if (!state) {
         STORE.reconcile();
@@ -459,12 +476,16 @@
       // live state so the editor/preview can display them. signAssets never
       // rejects — on failure it leaves tokens (renderer shows a placeholder).
       return STORE.signAssets(state).then(function () {
+        if (openTok !== _openToken) return;
         // Existing projects load straight from the store (bypassing
         // VALIDATOR.importConfig), so apply the on-load migrations and open.
         // If any legacy shape crashes that path, fall back to a sanitized open.
         openStateOrRecover(state);
       });
-    }).catch(navFailed("That project couldn't be opened."));
+    }).catch(function (err) {
+      if (openTok !== _openToken) return;
+      navFailed("That project couldn't be opened.")(err);
+    });
   }
   // A build that was in flight when the project was last saved leaves its
   // "generating" flags persisted in state. On a fresh open nothing is running,
@@ -1496,6 +1517,7 @@
         timerEl.textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") + " elapsed \u00b7 up to ~10 min";
       };
       paintTimer();
+      stopSimpleTick();
       simpleTick = setInterval(paintTimer, 1000);
       body.appendChild(simpleNav([btn("Cancel", "bx-btn-secondary", cancelSimpleGeneration)]));
     }
@@ -2172,14 +2194,7 @@
       }
       if (!data || typeof data !== "object") return;
 
-      const str = function (v) { return typeof v === "string" ? v : ""; };
-      const arr = function (v) { return Array.isArray(v) ? v.filter(function (x) { return x != null && x !== ""; }) : []; };
-      const obj = function (v) {
-        if (!v || typeof v !== "object" || Array.isArray(v)) return {};
-        const out = {};
-        Object.keys(v).forEach(function (k) { const t = str(v[k]).trim(); if (t && !/^\[TODO/i.test(t)) out[k] = t; });
-        return out;
-      };
+      const str = coerceStr, arr = coerceArr, obj = coerceObj;
       // storyFoundations shape — every array MUST exist (mergeExtractedStory-
       // IntoState calls .join on several).
       const f = {
@@ -3858,20 +3873,7 @@
         // Coerce into the storyFoundations shape mergeExtractedStory-
         // IntoState expects — every array MUST exist (it calls .join
         // on several), and strings must be strings.
-        const str = function (v) { return typeof v === "string" ? v : ""; };
-        const arr = function (v) { return Array.isArray(v) ? v.filter(function (x) { return x != null && x !== ""; }) : []; };
-        // Object coercion for imageCues — keep only string values, drop
-        // [TODO…] placeholders so buildAssetPrompt's `cue()` reader can
-        // treat "missing" and "placeholder" identically.
-        const obj = function (v) {
-          if (!v || typeof v !== "object" || Array.isArray(v)) return {};
-          const out = {};
-          Object.keys(v).forEach(function (k) {
-            const val = str(v[k]).trim();
-            if (val && !/^\[TODO/i.test(val)) out[k] = val;
-          });
-          return out;
-        };
+        const str = coerceStr, arr = coerceArr, obj = coerceObj;
         // A story-driven wishlist row: name + optional badge/emoji/detail,
         // dropping [TODO…] placeholders (consumed by the wishlist chrome).
         const wishRow = function (r) {
@@ -6143,7 +6145,7 @@
 
     // Helpers: drop [TODO:] placeholders, take the first N array
     // entries, and trim a long paragraph to a short visual cue.
-    const clean = function (v) { const t = String(v || "").trim(); return /^\[TODO/i.test(t) ? "" : t; };
+    const clean = coerceClean;
     const firstFew = function (a, n) {
       return (Array.isArray(a) ? a : []).map(clean).filter(Boolean).slice(0, n || 2);
     };
@@ -6287,7 +6289,7 @@
     const p = (s && s.project) || {};
     const f = (s && s.storyFoundations) || {};
     const persona = (Array.isArray(s && s.personas) && s.personas[0]) || {};
-    const clean = function (v) { const t = String(v || "").trim(); return /^\[TODO/i.test(t) ? "" : t; };
+    const clean = coerceClean;
     const snippet = function (v, n) { const t = clean(v); return t ? t.slice(0, n || 160) : ""; };
 
     const customer = clean(p.customerName);
@@ -6901,24 +6903,6 @@
   // rows attach a slot to a slide using that same mapping — so the Assets
   // dropdown and the Step-7 "Image for this slide" picker stay in sync.
 
-  // Demo slides that have a linked CX component (the only slides where a
-  // per-slide still actually takes effect). Returns [{id, title, comp}].
-  function cxSlideTargets(s) {
-    const slides = (s.slides || []).filter(function (sl) {
-      return (sl.sectionId || "") === "demo";
-    });
-    const out = [];
-    slides.forEach(function (sl) {
-      const comp = (s.cxComponents || []).filter(function (c) {
-        return (c.linkedSlideIds && c.linkedSlideIds[0]) === sl.id;
-      })[0];
-      if (comp) {
-        out.push({ id: sl.id, comp: comp,
-          title: (sl.title || "Untitled") + " · " + layoutLabelShort(sl.layout || "") });
-      }
-    });
-    return out;
-  }
 
   // Which slide (id) currently shows the given still slot. Two binding styles:
   //   • CX-linked slides bind via the component's imageSlotsBySlide map;
@@ -8321,20 +8305,6 @@
     b.addEventListener("click", onClick); return b;
   }
 
-  function foundationRow(label, value) {
-    return el("div", { class: "bx-foundation-row" }, [
-      el("div", { class: "bx-foundation-label", text: label }),
-      el("div", { class: "bx-foundation-value", text: value }),
-    ]);
-  }
-  function foundationList(label, items) {
-    const ul = el("ul", { class: "bx-foundation-ul" });
-    items.forEach(function (it) { ul.appendChild(el("li", { text: it })); });
-    return el("div", { class: "bx-foundation-row" }, [
-      el("div", { class: "bx-foundation-label", text: label }),
-      ul,
-    ]);
-  }
 
   // ─── Side panel renderers ─────────────────────────────────────
   function sideSuggestions(body) {
@@ -9571,7 +9541,13 @@
   }
 
   // ─── Modals: Import / Export ──────────────────────────────────
+  // Full-demo arrow-key handler: at most one live; removed on close / content swap.
+  let _fullDemoKey = null;
+  function dropFullDemoKey() {
+    if (_fullDemoKey) { document.removeEventListener("keydown", _fullDemoKey); _fullDemoKey = null; }
+  }
   function openModal(title, bodyNode, modifierClass) {
+    dropFullDemoKey();
     $("#bxModalTitle").textContent = title;
     const body = $("#bxModalBody");
     body.innerHTML = "";
@@ -9589,6 +9565,7 @@
   }
   function closeModal() {
     const m = $("#bxModal");
+    dropFullDemoKey();
     if (m.hidden) return;
     m.hidden = true;
     m.classList.remove("is-entering");
@@ -10333,15 +10310,15 @@
 
     // Keyboard navigation while modal is open
     function onKey(e) {
-      if ($("#bxModal").hidden) { document.removeEventListener("keydown", onKey); return; }
+      if ($("#bxModal").hidden) { dropFullDemoKey(); return; }
       if (e.key === "ArrowRight" || e.key === " ") go(current + 1);
       else if (e.key === "ArrowLeft") go(current - 1);
       else if (e.key === "Home") go(0);
       else if (e.key === "End") go(slides.length - 1);
     }
+    openModal("Preview Full Demo", wrap, "is-fulldemo");   // drops any previous handler
+    _fullDemoKey = onKey;
     document.addEventListener("keydown", onKey);
-
-    openModal("Preview Full Demo", wrap, "is-fulldemo");
     go(0);
   }
 
@@ -10673,30 +10650,6 @@
     openModal("Aubrey Demo keys", wrap);
   }
 
-  // Thin status banner used inside the Step 1 Connect view.
-  // Mirrors the topbar pill but lives in the page so first-run
-  // users see it before they think to look at the topbar.
-  function aubreyKeysBanner() {
-    const card = el("div", { class: "bx-card" });
-    const head = el("div", { class: "bx-row bx-row-between" });
-    const headL = el("div");
-    headL.appendChild(el("div", { class: "bx-card-title", text: "🔑 Aubrey Demo keys" }));
-    if (AUBREY) {
-      const c = getAubreyGlobalKeys();
-      const filled = ["email","demoforgeKey","scriptwriterKey","pocketsicKey"]
-        .filter(function (k) { return !!c[k]; }).length;
-      headL.appendChild(el("div", { class: "bx-card-sub",
-        text: filled === 4
-          ? "All four set — every Pull-from-Aubrey button on Steps 2 and 6 is ready to go."
-          : filled > 0
-            ? (filled + " of 4 set — fill in the rest to unlock more pulls.")
-            : "No keys yet. Add them once and they'll be available from every step (top-right corner)." }));
-    }
-    head.appendChild(headL);
-    head.appendChild(btn("Manage keys", "bx-btn-secondary", openAubreyKeysModal));
-    card.appendChild(head);
-    return card;
-  }
 
   // (The Aubrey-keys topbar button was removed — keys are now managed on the
   // Profile page, the canonical entry point. The Connect-step banner and the

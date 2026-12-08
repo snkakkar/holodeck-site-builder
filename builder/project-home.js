@@ -347,15 +347,6 @@
     ]);
   }
 
-  function firstrunStep(num, title, body) {
-    return el("li", { class: "bx-firstrun-step" }, [
-      el("div", { class: "bx-firstrun-step-num", text: num }),
-      el("div", {}, [
-        el("div", { class: "bx-firstrun-step-title", text: title }),
-        el("div", { class: "bx-firstrun-step-body", text: body }),
-      ]),
-    ]);
-  }
 
   // ─── Launchpad ─────────────────────────────────────────────────
   const SVGNS = "http://www.w3.org/2000/svg";
@@ -521,15 +512,6 @@
     handlers.onDelete && handlers.onDelete(p.id, onDone);
   }
 
-  // ─── Helpers ──────────────────────────────────────────────────
-  function primaryBtn(label, onClick) {
-    const b = el("button", { class: "bx-btn bx-btn-primary", text: label });
-    b.addEventListener("click", onClick); return b;
-  }
-  function ghostBtn(label, onClick) {
-    const b = el("button", { class: "bx-btn bx-btn-ghost", text: label });
-    b.addEventListener("click", onClick); return b;
-  }
   function miniBtn(label, onClick, extraClass) {
     const b = el("button", { class: "bx-btn bx-btn-secondary bx-proj-mini" + (extraClass ? " " + extraClass : ""),
       text: label });
