@@ -48,3 +48,30 @@ test("path ids do not collide with live experience ids (except storefront mappin
     assert.ok(!expIds.has(p.id), p.id + " collides with an experience id");
   }
 });
+
+// ── Home = 3 build boxes + gallery link; legacy paths hidden but resolvable ──
+const HP = load("paths.js").win.HOLO_PATHS;
+test("home shows exactly 3 build boxes and a gallery entry", () => {
+  const boxes = HP.home().filter((p) => p.tier === "hero" || p.tier === "alt").map((p) => p.id);
+  assert.deepEqual([...boxes], ["connectedStorefront", "holistic", "clientelingApp"]);
+  assert.deepEqual([...HP.links().map((p) => p.id)], ["gallery"]);
+});
+test("hidden paths still resolve", () => {
+  for (const id of ["guided", "script", "aubrey", "contentful", "palmata"]) {
+    assert.ok(HP.byId(id), id);
+    assert.ok(HP.hidden().some((p) => p.id === id), id);
+    assert.ok(!HP.home().some((p) => p.id === id), id);
+  }
+});
+test("Step 1 lists Contentful and Palmata layers wired to cxContent/cxAeo", () => {
+  const layers = (sim.win.HOLO_SIMPLE_EXP || sim.ctx.HOLO_SIMPLE_EXP).layers;
+  const byId = Object.fromEntries(layers.map((l) => [l.id, l]));
+  assert.equal(byId.contentful.answerKey, "cxContent");
+  assert.equal(byId.palmata.answerKey, "cxAeo");
+  assert.match(byId.contentful.blurb, /mock Slack org/i);
+  assert.ok(layers.every((l) => l.requires === "retailCab"));
+  assert.ok(!exps.some((e) => e.id === "contentful" || e.id === "palmata"));
+});
+test("menu renderer auto-selects the storefront for a layer", () => {
+  assert.match(builderSrc, /sim\.answers\.general\[l\.answerKey\] = "yes";\s*if \(sim\.selected\.indexOf\("retailCab"\) === -1\) sim\.selected\.push\("retailCab"\)/);
+});

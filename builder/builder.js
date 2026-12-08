@@ -473,8 +473,10 @@
   // The Connected Storefront flow is the Simple wizard with only retailCab
   // selected (or started from the Home hero). It skips the experiences menu.
   function isStorefrontFlow(sim) {
-    return !!sim && (sim.entry === "storefront" ||
-      (Array.isArray(sim.selected) && sim.selected.length === 1 && sim.selected[0] === "retailCab"));
+    // Explicit marker, or a legacy project (no entry) holding only the storefront.
+    if (!sim) return false;
+    if (sim.entry === "storefront") return true;
+    return sim.entry == null && Array.isArray(sim.selected) && sim.selected.length === 1 && sim.selected[0] === "retailCab";
   }
 
   function clearStaleBuildFlags(state) {
@@ -677,10 +679,10 @@
       el("p", { class: "bx-simple-sub", text:
         "Add the customer and their website. AI builds the catalog, imagery and shopping stylist, then hands you a live preview and a runnable ZIP." }),
     ] : [
-      el("div", { class: "bx-simple-eyebrow", text: "⚡ Simple / Guided" }),
-      el("h1", { class: "bx-simple-title", text: "Build a demo in a few clicks" }),
+      el("div", { class: "bx-simple-eyebrow", text: "⚡ Holodeck" }),
+      el("h1", { class: "bx-simple-title", text: "Build your Holodeck" }),
       el("p", { class: "bx-simple-sub", text:
-        "Pick the experiences you want, tell us the customer, and AI auto-builds a slim, runnable demo — one slide per experience. No script, no 9 steps." }),
+        "Pick the experiences you want, tell us the customer, and AI auto-builds a slim, runnable demo — one slide per experience." }),
     ]);
     container.appendChild(head);
 
@@ -970,21 +972,65 @@
     body.appendChild(el("p", { class: "bx-simple-hint", text: "Select one or more. Each becomes a slide in the demo." }));
 
     const grid = el("div", { class: "bx-simple-cards" });
-    simpleExperiences().forEach(function (exp) {
+    sim.answers.general = sim.answers.general || {};
+    const layerDefs = (window.HOLO_SIMPLE_EXP && window.HOLO_SIMPLE_EXP.layers) || [];
+    const layerCount = layerDefs.filter(function (l) {
+      return sim.answers.general[l.answerKey] === "yes" && sim.selected.indexOf("retailCab") !== -1;
+    }).length;
+    // renderShell() rebuilds the grid; put keyboard focus back on the toggled card.
+    function refocusCard(id) {
+      const n = container.querySelector('[data-exp-id="' + id + '"]') || document.querySelector('[data-exp-id="' + id + '"]');
+      if (n) n.focus();
+    }
+    // Unified profile + Help agent belong to the Holistic Holodeck; the storefront
+    // and clienteling builds don't offer them (unless already selected).
+    simpleExperiences().filter(function (exp) {
+      if (exp.id !== "unifiedProfile" && exp.id !== "helpAgent") return true;
+      return sim.entry === "holistic" || sim.selected.indexOf(exp.id) !== -1;
+    }).forEach(function (exp) {
       const on = sim.selected.indexOf(exp.id) !== -1;
-      const card = el("button", { class: "bx-simple-card" + (on ? " is-on" : ""), type: "button", "data-exp-id": exp.id }, [
+      const card = el("button", { class: "bx-simple-card" + (on ? " is-on" : ""), type: "button", "aria-pressed": on ? "true" : "false", "data-exp-id": exp.id }, [
         el("div", { class: "bx-simple-card-icon", text: exp.icon || "•" }),
         el("div", { class: "bx-simple-card-body" }, [
           el("div", { class: "bx-simple-card-title", text: exp.label }),
           el("div", { class: "bx-simple-card-blurb", text: exp.blurb || "" }),
         ]),
-        el("div", { class: "bx-simple-card-check", text: on ? "✓" : "" }),
+        el("div", { class: "bx-simple-card-check", "aria-hidden": "true", text: on ? "✓" : "" }),
       ]);
       card.addEventListener("click", function () {
         const i = sim.selected.indexOf(exp.id);
         if (i === -1) sim.selected.push(exp.id); else sim.selected.splice(i, 1);
+        // Layers are add-ons of the storefront: dropping it clears them.
+        if (exp.id === "retailCab" && i !== -1) {
+          layerDefs.forEach(function (l) { sim.answers.general[l.answerKey] = "no"; });
+        }
         commit();
         renderShell();
+        refocusCard(exp.id);
+      });
+      grid.appendChild(card);
+    });
+    // Contentful / Palmata: own checkboxes, stored as the existing layer answers.
+    layerDefs.forEach(function (l) {
+      const on = sim.answers.general[l.answerKey] === "yes" && sim.selected.indexOf("retailCab") !== -1;
+      const card = el("button", { class: "bx-simple-card" + (on ? " is-on" : ""), type: "button", "aria-pressed": on ? "true" : "false", "data-exp-id": l.id, "data-layer": "1" }, [
+        el("div", { class: "bx-simple-card-icon", text: l.icon || "•" }),
+        el("div", { class: "bx-simple-card-body" }, [
+          el("div", { class: "bx-simple-card-title", text: l.label }),
+          el("div", { class: "bx-simple-card-blurb", text: l.blurb || "" }),
+          el("div", { class: "bx-simple-card-note", text: "Add-on to Connected Storefront (selects it automatically)." }),
+        ]),
+        el("div", { class: "bx-simple-card-check", "aria-hidden": "true", text: on ? "✓" : "" }),
+      ]);
+      card.addEventListener("click", function () {
+        if (on) { sim.answers.general[l.answerKey] = "no"; }
+        else {
+          sim.answers.general[l.answerKey] = "yes";
+          if (sim.selected.indexOf("retailCab") === -1) sim.selected.push("retailCab");
+        }
+        commit();
+        renderShell();
+        refocusCard(l.id);
       });
       grid.appendChild(card);
     });
@@ -997,7 +1043,7 @@
     });
     if (!sim.selected.length) next.disabled = true;
     body.appendChild(simpleNav([
-      el("span", { class: "bx-simple-count", text: sim.selected.length + " selected" }),
+      el("span", { class: "bx-simple-count", text: (sim.selected.length + layerCount) + " selected" }),
       next,
     ]));
   }
@@ -1007,7 +1053,7 @@
   function simpleHasQuestions(sim) {
     const generalQs = (window.HOLO_SIMPLE_EXP && window.HOLO_SIMPLE_EXP.generalQuestions) || [];
     if (generalQs.some(function (q) {
-      return (q.appliesTo || []).some(function (id) { return sim.selected.indexOf(id) !== -1; });
+      return !q.hidden && (q.appliesTo || []).some(function (id) { return sim.selected.indexOf(id) !== -1; });
     })) return true;
     return sim.selected.some(function (id) {
       const exp = simpleExpById(id);
@@ -1343,7 +1389,7 @@
     // once, regardless of how many of `appliesTo` are selected.
     const generalQs = (window.HOLO_SIMPLE_EXP && window.HOLO_SIMPLE_EXP.generalQuestions) || [];
     const activeGeneralQs = generalQs.filter(function (q) {
-      return (q.appliesTo || []).some(function (id) { return sim.selected.indexOf(id) !== -1; });
+      return !q.hidden && (q.appliesTo || []).some(function (id) { return sim.selected.indexOf(id) !== -1; });
     });
     if (activeGeneralQs.length) {
       const ans = sim.answers.general = sim.answers.general || {};
@@ -2619,14 +2665,22 @@
   const SUN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
   const MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
   function themeToggleButton() {
-    const dark = getTheme() === "dark";
-    const b = el("button", {
-      class: "hx-theme-toggle",
-      title: dark ? "Switch to light theme" : "Switch to dark theme",
-      "aria-label": dark ? "Switch to light theme" : "Switch to dark theme",
-      on: { click: function () { setTheme(dark ? "light" : "dark"); renderTopbar(); } },
+    // Reads the live theme on every click and repaints itself: the host topbar
+    // may not re-render (Home), so a captured value would go stale after one flip.
+    const b = el("button", { class: "hx-theme-toggle", type: "button" });
+    function paint() {
+      const dark = getTheme() === "dark";
+      const label = dark ? "Switch to light theme" : "Switch to dark theme";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.innerHTML = dark ? SUN_SVG : MOON_SVG;
+    }
+    b.addEventListener("click", function () {
+      setTheme(getTheme() === "dark" ? "light" : "dark");
+      paint();
+      renderTopbar();
     });
-    b.innerHTML = dark ? SUN_SVG : MOON_SVG;
+    paint();
     return b;
   }
 
@@ -9462,20 +9516,24 @@
   // retailCab everywhere internal; only the label changed.
   // `preTick` (optional): general-question id of a CX layer to pre-select
   // ("cxContent" | "cxAeo") — used by the Contentful / Palmata Home cards.
-  function startStorefront(preTick) {
+  // Every Home box enters the ONE wizard on Step 1 with experiences pre-selected.
+  function startStorefront(preTick) { startWizard(["retailCab"], preTick); }
+  function startWizard(preselect, preTick, entry) {
     newSimpleProject(function (state) {
-      state.simple.selected = ["retailCab"];
-      state.simple.entry = "storefront";
+      state.simple.selected = preselect.slice();
+      state.simple.entry = entry || "wizard";
       if (preTick === "cxContent" || preTick === "cxAeo") {
         state.simple.answers = state.simple.answers || {};
         state.simple.answers.general = state.simple.answers.general || {};
         state.simple.answers.general[preTick] = "yes";
       }
-      simpleGoTo("basics");
+      simpleGoTo("menu");
     });
   }
   const PATH_ACTIONS = {
     storefront: function () { startStorefront(); },
+    holistic:   function () { startWizard(["retailCab", "clienteling", "unifiedProfile", "helpAgent"], null, "holistic"); },
+    clienteling: function () { startWizard(["clienteling"]); },
     addContentful: function () { startStorefront("cxContent"); },
     addPalmata:    function () { startStorefront("cxAeo"); },
     guided:     function () { newSimpleProject(); },
@@ -9765,7 +9823,7 @@
       id: "home-paths",
       getAnchor: function () { return document.querySelector("#bxPage [data-tour='paths']") || document.querySelector("#bxPage [data-tour='new-project']"); },
       title: "Other ways to start",
-      body: function () { return el("p", { text: "Prefer a few prebuilt experiences, a full script-driven build, an Aubrey script, or a teammate's published demo? Those cards sit below. Contentful and Palmata are marked Coming soon." }); },
+      body: function () { return el("p", { text: "Prefer a multi-experience Holodeck or a Clienteling app? Those boxes sit below, and a teammate's published demos are one click away in Team Gallery. Contentful and Palmata are options you tick in the next step." }); },
     },
     {
       id: "home-profile",

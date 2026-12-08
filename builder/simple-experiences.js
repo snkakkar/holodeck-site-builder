@@ -53,6 +53,7 @@
       },
       {
         id: "cxContent",
+        hidden: true, // chosen in Step 1 via HOLO_SIMPLE_EXP.layers
         label: "Content editing layer (Contentful + Slack)",
         hint: "Adds a simulated Contentful editor and a Slack bot on top of the storefront, so you can show how marketers change the site. Off by default; you can also add it later.",
         type: "select",
@@ -66,6 +67,7 @@
       },
       {
         id: "cxAeo",
+        hidden: true,
         label: "AI-search visibility report (Palmata)",
         hint: "Adds a simulated report on how the brand shows up in AI answer engines, with recommended fixes. All data is illustrative. Off by default; you can also add it later.",
         type: "select",
@@ -98,6 +100,21 @@
         default: "unisex",
         targetPath: "simple.answers.general.genderLean",
         appliesTo: ["retailCab"],
+      },
+    ],
+    // Add-ons of retailCab shown as their own checkboxes in Step 1. NOT
+    // experiences: they never enter `selected` or any generator; they read /
+    // write simple.answers.general[answerKey] ("yes" | "no").
+    layers: [
+      {
+        id: "contentful", answerKey: "cxContent", requires: "retailCab", icon: "📝",
+        label: "Contentful",
+        blurb: "A simulated Contentful editor on top of the storefront so you can show marketers changing the site. Includes a mock Slack org (content bot) that will also be built.",
+      },
+      {
+        id: "palmata", answerKey: "cxAeo", requires: "retailCab", icon: "🌴",
+        label: "Palmata",
+        blurb: "A simulated AI-search visibility report on how the brand shows up in AI answer engines, with recommended fixes. All data is illustrative.",
       },
     ],
     experiences: [

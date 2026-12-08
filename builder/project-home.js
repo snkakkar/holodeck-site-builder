@@ -388,7 +388,7 @@
 
     root.appendChild(el("div", { class: "hx-launch-head" }, [
       el("h1", { class: "hx-display", html: 'What are we <span class="hx-grad">building</span> today?' }),
-      el("p", { class: "hx-lede", text: "Pick the path that fits your customer. Connected Storefront is the fastest way to a demo." }),
+      el("p", { class: "hx-lede", text: "Pick what to build. Connected Storefront is the fastest way to a demo; every path opens the same step-by-step options." }),
     ]));
     if (!P) return root;
 
@@ -446,7 +446,7 @@
 
     // ── Alternatives ─────────────────────────────────────────────
     root.appendChild(el("div", { class: "hx-section-head" }, [
-      el("h2", { class: "hx-section-title", text: "Or start another way" }),
+      el("h2", { class: "hx-section-title", text: "Or build" }),
     ]));
     const grid = el("div", { class: "hx-alts", role: "list" });
     P.alts().forEach(function (p, i) {
@@ -476,7 +476,12 @@
       grid.appendChild(card);
     });
     root.appendChild(grid);
-    root.appendChild(el("p", { class: "hx-hint", text: "Tab or arrow keys to move, Enter to open." }));
+    P.links().forEach(function (p) {
+      const link = el("button", { class: "hx-gallery-link", type: "button", "data-path": p.id, text: p.title + " — " + p.blurb });
+      link.addEventListener("click", function () { handlers.onPath && handlers.onPath(p.id); });
+      root.appendChild(el("p", { class: "hx-hint" }, [link]));
+    });
+    root.appendChild(el("p", { class: "hx-hint", text: "Tab or arrow keys to move between the cards, Enter to open." }));
 
     // Roving arrow-key navigation across the alternative cards.
     grid.addEventListener("keydown", function (e) {

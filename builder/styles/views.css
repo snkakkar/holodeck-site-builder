@@ -124,7 +124,9 @@ body {
 .hx-btn-lg { font-size: 16px; padding: 14px 28px; }
 
 /* ── Alternative cards ─────────────────────────────────────────── */
-.hx-alts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.hx-gallery-link { all: unset; cursor: pointer; text-decoration: underline; color: var(--hx-accent); }
+.hx-gallery-link:focus-visible { outline: 2px solid var(--hx-accent); outline-offset: 3px; border-radius: 4px; }
+.hx-alts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
 .hx-alt {
   all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; overflow: hidden;
   background: var(--hx-surface); border: 1px solid var(--hx-line); border-radius: var(--hx-r-5);
