@@ -559,28 +559,6 @@
     if (styledSection) styledSection.hidden = true;
   };
 
-  window.copyBdayCode = function() {
-    var codeEl = document.getElementById('bday-code');
-    var btn = document.querySelector('.birthday-offer-copy');
-    if (!codeEl || !btn) return;
-    var code = codeEl.textContent;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(code).then(function() {
-        btn.textContent = 'Copied!';
-        setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
-      });
-    } else {
-      var ta = document.createElement('textarea');
-      ta.value = code;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      btn.textContent = 'Copied!';
-      setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
-    }
-  };
-
   /**
    * Open the quick-view modal for a product card.
    */

@@ -153,7 +153,6 @@
         { src: "../demo-apps/retail-cab/js/router.js", dest: "js/router.js", kind: "text" },
         { src: "../demo-apps/retail-cab/js/search-engine.js", dest: "js/search-engine.js", kind: "text" },
         { src: "../demo-apps/retail-cab/js/search-overlay.js", dest: "js/search-overlay.js", kind: "text" },
-        { src: "../demo-apps/retail-cab/js/sitemap.js", dest: "js/sitemap.js", kind: "text" },
         { src: "../demo-apps/retail-cab/js/tour.js", dest: "js/tour.js", kind: "text" },
         { src: "../demo-apps/retail-cab/js/views.js", dest: "js/views.js", kind: "text" },
         { src: "../demo-apps/retail-cab/js/web-curation-component.js", dest: "js/web-curation-component.js", kind: "text" },

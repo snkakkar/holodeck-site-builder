@@ -848,7 +848,7 @@
   }
 
   // Serialize BrandConfig to a self-contained brand-config.js (full-file
-  // replacement — no money-split tail). This emitted file carries NO ?holo
+  // replacement). This emitted file carries NO ?holo
   // preview handling: the preview reads the stashed payload through the
   // template's own js/brand-config.js (readPreviewPayload / compileTrendFilters),
   // so keep the base-path IIFE, trend compile and RACHEL alias below in sync

@@ -57,10 +57,7 @@
   // ── Deterministic Coco engine ──
   // 100% client-side, deterministic scripted flow (see `cocoRespond` /
   // `cocoScript`) — no live Salesforce/Agentforce/MIAW/Data Cloud call path
-  // exists in this file; that stack was fully removed for v1. USE_LIVE_AGENT
-  // is kept only as the existing gate on the bootstrap/welcome/identity
-  // listeners below and must stay false.
-  var USE_LIVE_AGENT = false;
+  // exists in this file; that stack was fully removed for v1.
 
   // Multi-turn conversation state for the deterministic Coco engine.
   // step: current scripted step; intent: merged intent accumulated across turns.
@@ -156,13 +153,6 @@
       }
     });
     console.log('[WebCuration] Memory: ' + _shownProducts.length + ' products tracked');
-  }
-
-  function getMemoryHint() {
-    if (_shownProducts.length === 0) return '';
-    // Send last 12 shown product names as context (keeps message size reasonable)
-    var recent = _shownProducts.slice(-12);
-    return ' [Already shown: ' + recent.join(', ') + ']';
   }
 
   // ── User identity for personalization ──
@@ -1087,8 +1077,6 @@
         handleSend();
       }
     });
-
-    // Voice agent — launch NGA via the global lazy-init function.
 
     // preventScroll: focusing the input (which sits at the bottom of the
     // scrollable wrapper) would otherwise scroll the panel to the bottom,
@@ -2952,8 +2940,6 @@
   }
 
   function expandPanel() {
-    // Keep the panel collapsed (bubble only) while NGA voice agent is active
-    if (document.body.classList.contains('nga-voice-active')) return;
     var section = document.querySelector('.curation-section');
     if (section) section.classList.remove('curation-collapsed');
     var launcher = ensureLauncher();
@@ -3134,12 +3120,10 @@
     // In deterministic mode, offer tappable "who" chips on the very first
     // turn so the whole demo is driveable by clicking (typing stays optional).
     var welcome = { text: getSeasonalGreeting() };
-    if (!USE_LIVE_AGENT) {
-      _cocoConvo = { step: 'who', intent: {}, turns: 0 };
-      // who-chips + (when signed in) the service chips, so the Help Agent is
-      // reachable without a dedicated button (chips-only).
-      welcome.options = cocoWelcomeOptions();
-    }
+    _cocoConvo = { step: 'who', intent: {}, turns: 0 };
+    // who-chips + (when signed in) the service chips, so the Help Agent is
+    // reachable without a dedicated button (chips-only).
+    welcome.options = cocoWelcomeOptions();
     renderCuration(welcome);
     sessionStorage.setItem(HoloUtil.storageKey('nto_chat_seen'), '1');
     // Default: start collapsed as a small chat bubble so the greeting/chips are
@@ -3257,313 +3241,8 @@
     return null;
   }
 
-  /**
-   * Attempt to parse an agent prose response into a curation payload.
-   *
-   * The Atlas planner can reformat the Apex JSON into several prose styles:
-   *
-   * Style A — Numbered list:
-   *   1. Elisa Pendant Necklace
-   *   Category: Necklaces / Pendants. Description text...
-   *
-   * Style B — Freeform paragraph (no numbers):
-   *   Here are products matching your search. Elisa Pendant Necklace Category:
-   *   Necklaces / Pendants. A dainty everyday layer... Tessa Statement Earrings
-   *   Category: Earrings / Drops. Bold, sculptural drops...
-   *
-   * Style C — Product names embedded in conversational prose:
-   *   I found some great options! The Elisa Pendant is perfect for layering...
-   *
-   * We use three strategies in order:
-   *   1. Numbered-list regex
-   *   2. "ProductName Category:" pattern splitting
-   *   3. Catalog-scan: match all known product names from the catalog
-   */
-  function tryParseProseProducts(text) {
-    if (typeof text !== 'string') return null;
-
-    var curation = null;
-
-    // ── Strategy 1: Numbered list (e.g. "1. Product Name") ──
-    curation = parseNumberedList(text);
-    if (curation && curation.length > 0) {
-      console.log('[WebCuration] Prose parser (numbered list) found ' + curation.length + ' products');
-      return buildProsePayload(text, curation);
-    }
-
-    // ── Strategy 2: "Name Category:" pattern splitting ──
-    curation = parseCategoryPattern(text);
-    if (curation && curation.length > 0) {
-      console.log('[WebCuration] Prose parser (category pattern) found ' + curation.length + ' products');
-      return buildProsePayload(text, curation);
-    }
-
-    // ── Strategy 3: Catalog scan — find known product names in text ──
-    curation = parseCatalogScan(text);
-    if (curation && curation.length > 0) {
-      console.log('[WebCuration] Prose parser (catalog scan) found ' + curation.length + ' products');
-      return buildProsePayload(text, curation);
-    }
-
-    return null;
-  }
-
-  /**
-   * Strategy 1: Parse numbered items like "1. Product Name"
-   */
-  function parseNumberedList(text) {
-    var itemRegex = /(?:^|\n)\s*\d+\.\s+(.+)/g;
-    var matches = [];
-    var match;
-    while ((match = itemRegex.exec(text)) !== null) {
-      var productName = match[1].trim().replace(/[:\-–—]+$/, '').trim();
-      if (productName) matches.push(productName);
-    }
-    if (matches.length === 0) return null;
-    return matchProductNames(matches, text);
-  }
-
-  /**
-   * Strategy 2: Split on "ProductName Category:" patterns.
-   * Handles freeform prose like: "Northstar 4 Category: Gear / Camping. ..."
-   */
-  function parseCategoryPattern(text) {
-    // Look for patterns: "SomeText Category:" — split on "Category:" boundaries
-    // to extract product names that precede each occurrence.
-    var segments = text.split(/\bCategory:\s*/i);
-    if (segments.length < 2) return null; // No "Category:" found
-
-    var productNames = [];
-    for (var i = 0; i < segments.length - 1; i++) {
-      // The product name is at the end of the segment before "Category:"
-      // Work backwards from the end of the segment to find the product name.
-      var segment = segments[i].trim();
-      // Remove trailing periods or ellipsis
-      segment = segment.replace(/\.{1,3}$/, '').trim();
-
-      // Try matching against the catalog first — take the longest matching
-      // catalog name found at the end of this segment.
-      var bestMatch = findCatalogNameAtEnd(segment);
-      if (bestMatch) {
-        productNames.push(bestMatch);
-      } else {
-        // Heuristic: take the last sentence/phrase. Split on periods and
-        // take the last non-empty chunk.
-        var chunks = segment.split(/\.\s+/);
-        var lastChunk = '';
-        for (var j = chunks.length - 1; j >= 0; j--) {
-          var c = chunks[j].trim();
-          if (c.length > 2) { lastChunk = c; break; }
-        }
-        if (lastChunk) productNames.push(lastChunk);
-      }
-    }
-
-    if (productNames.length === 0) return null;
-    return matchProductNames(productNames, text);
-  }
-
-  /**
-   * Strategy 3: Scan the text for any known product names from the catalog.
-   * This is the most resilient approach — works regardless of formatting.
-   */
-  function parseCatalogScan(text) {
-    if (!_productCatalog || _productCatalog.length === 0) return null;
-
-    var textLower = text.toLowerCase();
-    var found = [];
-    var foundPositions = []; // Track positions to maintain order & avoid overlaps
-
-    // Sort catalog by name length descending so longer names match first
-    // (prevents "Homestead" matching before "Homestead Roomy 2")
-    var sorted = _productCatalog.slice().sort(function(a, b) {
-      return (b.name || '').length - (a.name || '').length;
-    });
-
-    for (var i = 0; i < sorted.length; i++) {
-      var pName = sorted[i].name;
-      if (!pName) continue;
-      var pNameLower = pName.toLowerCase();
-      // Skip very short names (3 chars or less) to avoid false positives
-      if (pNameLower.length <= 3) continue;
-
-      var pos = textLower.indexOf(pNameLower);
-      if (pos === -1) continue;
-
-      // Check that this position doesn't overlap with an already-found product
-      var overlaps = false;
-      for (var j = 0; j < foundPositions.length; j++) {
-        var fp = foundPositions[j];
-        if (pos < fp.end && pos + pNameLower.length > fp.start) {
-          overlaps = true;
-          break;
-        }
-      }
-      if (overlaps) continue;
-
-      found.push({ product: sorted[i], position: pos });
-      foundPositions.push({ start: pos, end: pos + pNameLower.length });
-    }
-
-    if (found.length === 0) return null;
-
-    // Sort by position in text (maintain the order the agent listed them)
-    found.sort(function(a, b) { return a.position - b.position; });
-
-    var curation = [];
-    var seen = {};
-    for (var k = 0; k < found.length; k++) {
-      var p = found[k].product;
-      var key = p.name.toLowerCase();
-      if (seen[key]) continue;
-      seen[key] = true;
-      curation.push({
-        template: 'retailProductRecs',
-        ProductName: p.name,
-        ProductBrand: BRAND_NAME,
-        ProductDescription: p.description || '',
-        ProductCategory: p.category || '',
-        ProductFamily: p.family || '',
-        ImageURL: p.image || ''
-      });
-      console.log('[WebCuration] Catalog scan matched: "' + p.name + '" at position ' + found[k].position);
-    }
-
-    return curation.length > 0 ? curation : null;
-  }
-
-  /**
-   * Find the longest catalog product name that appears at the end of a text segment.
-   */
-  function findCatalogNameAtEnd(segment) {
-    if (!_productCatalog || !segment) return null;
-    var segLower = segment.toLowerCase();
-    var bestName = null;
-    var bestLen = 0;
-
-    for (var i = 0; i < _productCatalog.length; i++) {
-      var pName = _productCatalog[i].name;
-      if (!pName || pName.length <= bestLen) continue;
-      var pLower = pName.toLowerCase();
-      if (segLower.endsWith(pLower) || segLower.endsWith(pLower + '.') || segLower.endsWith(pLower + '...')) {
-        bestName = pName;
-        bestLen = pName.length;
-      }
-    }
-    return bestName;
-  }
-
-  /**
-   * Given a list of extracted product names, match them to catalog and build curation items.
-   */
-  function matchProductNames(names, fullText) {
-    var curation = [];
-    var seen = {};
-    for (var i = 0; i < names.length; i++) {
-      var catalogProduct = findProductByName(names[i]);
-      var key = catalogProduct ? catalogProduct.name.toLowerCase() : names[i].toLowerCase();
-      if (seen[key]) continue;
-      seen[key] = true;
-
-      if (catalogProduct) {
-        curation.push({
-          template: 'retailProductRecs',
-          ProductName: catalogProduct.name,
-          ProductBrand: BRAND_NAME,
-          ProductDescription: catalogProduct.description || '',
-          ProductCategory: catalogProduct.category || '',
-          ProductFamily: catalogProduct.family || '',
-          ImageURL: catalogProduct.image || ''
-        });
-        console.log('[WebCuration] Matched "' + names[i] + '" → image: ' + (catalogProduct.image || '(none)'));
-      } else {
-        // No catalog match — extract what we can from the prose
-        var category = '';
-        try {
-          var catRegex = new RegExp(
-            escapeRegExp(names[i]) + '[\\s\\S]*?Category:\\s*([^.\\n]+)', 'i'
-          );
-          var catMatch = fullText.match(catRegex);
-          category = catMatch ? catMatch[1].trim() : '';
-        } catch (regexErr) {
-          console.warn('[WebCuration] RegExp error for "' + names[i] + '":', regexErr.message);
-        }
-
-        curation.push({
-          template: 'retailProductRecs',
-          ProductName: names[i],
-          ProductBrand: BRAND_NAME,
-          ProductDescription: '',
-          ProductCategory: category,
-          ProductFamily: '',
-          ImageURL: ''
-        });
-        console.warn('[WebCuration] No catalog match for "' + names[i] + '" — card will lack image');
-      }
-    }
-    return curation.length > 0 ? curation : null;
-  }
-
-  /**
-   * Build a curation payload from parsed curation items.
-   */
-  function buildProsePayload(text, curation) {
-    // Extract a summary line (text before first product reference)
-    var summary = 'Here are some product recommendations.';
-    // Try to grab text before the first numbered item or first product mention
-    var summaryMatch = text.match(/^([\s\S]*?)(?=\s*\d+\.)/);
-    if (summaryMatch && summaryMatch[1].trim()) {
-      summary = summaryMatch[1].trim();
-    } else if (curation.length > 0 && curation[0].ProductName) {
-      // Grab text before first product name
-      var firstIdx = text.indexOf(curation[0].ProductName);
-      if (firstIdx > 0) {
-        var before = text.substring(0, firstIdx).trim();
-        // Clean up trailing punctuation
-        before = before.replace(/[,;:\-–—]+$/, '').trim();
-        if (before.length > 5) summary = before;
-      }
-    }
-
-    return {
-      text: summary,
-      curation: curation,
-      options: [
-        { name: 'Show me more options' },
-        { name: 'Different category' },
-        { name: 'Tell me more about these' }
-      ]
-    };
-  }
-
   function escapeRegExp(s) {
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }
-
-  // Try to extract a curation JSON envelope from an agent reply.
-  // Agents sometimes wrap it in prose or ```json code fences.
-  // Falls back to prose parsing when the Atlas planner reformats JSON
-  // into a numbered product list (Adaptive Responses behavior).
-  function tryParseCuration(text) {
-    if (typeof text !== 'string') return null;
-    // Strip ``` / ```json / ```JSON code fences if present.
-    var stripped = text.replace(/```(?:json)?\s*/gi, '').replace(/```/g, '');
-    try { return JSON.parse(stripped.trim()); } catch (_) {}
-    // Fall back to the first {...} block in the original text (greedy — OK
-    // for the happy path; mixed prose + JSON may fail and surface as text).
-    var m = text.match(/\{[\s\S]*\}/);
-    if (m) {
-      try { return JSON.parse(m[0]); } catch (_) {}
-    }
-    // ── Prose fallback ──────────────────────────────────────────────────
-    // The Atlas planner may reformat the Apex JSON into a numbered list.
-    // Parse product names from prose and recover images from the catalog.
-    var proseParsed = tryParseProseProducts(text);
-    if (proseParsed) {
-      console.log('[WebCuration] Prose fallback recovered ' + proseParsed.curation.length + ' products');
-      return proseParsed;
-    }
-    return null;
   }
 
   // Listen for option button clicks and route them to the deterministic engine
@@ -3598,7 +3277,6 @@
 
   // Expose the deterministic engine so other surfaces (e.g. the search overlay
   // "Ask" handoff) route through the same client-side path.
-  window.WebCuration.USE_LIVE_AGENT = USE_LIVE_AGENT;
   window.WebCuration.cocoRespond = cocoRespond;
   window.WebCuration.cocoStageSatisfiedBy = cocoStageSatisfiedBy;
   // Exposed for the Node harness's persona-gender regression test (4.3) —
@@ -3658,7 +3336,6 @@
   // Show the agent's greeting on load, client-side only (no org calls).
   var _cocoCatalogRequested = false;
   function cocoBootstrap() {
-    if (USE_LIVE_AGENT) return;
     // Kick off the catalog load.
     if (!_cocoCatalogRequested) {
       _cocoCatalogRequested = true;
@@ -3683,11 +3360,9 @@
   // Safety net: if identity changes via any path other than the in-panel
   // sign-in form (which already re-renders), regenerate the welcome so the
   // signed-in service chips appear without a page refresh.
-  if (!USE_LIVE_AGENT) {
-    window.addEventListener('identity:changed', function () {
-      showWelcome(true);
-    });
-  }
+  window.addEventListener('identity:changed', function () {
+    showWelcome(true);
+  });
 
 
 })();

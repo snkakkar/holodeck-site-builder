@@ -679,6 +679,5 @@
     generate: generate,
     generateProductPhotos: generateProductPhotos,
     buildFallbackConfig: buildFallbackConfig,
-    _parseJson: parseJson,
   };
 })(window);

@@ -4,7 +4,7 @@
 //  Contentful + Palmata loop through chat. No workspace, no model, no MCP
 //  server: intents are scripted and call the same CX.actions the buttons use,
 //  printing the tool calls behind them as Slack-style attachment blocks.
-//  Replaces agent-panel.js (left on disk, no longer loaded).
+//  Slack agent panel.
 //  Chat state persists in CX.state.ui.slack so shell re-renders keep it.
 // ════════════════════════════════════════════════════════════════
 (function () {
@@ -298,7 +298,7 @@
     }
   }
 
-  // ── intent logic (carried over from agent-panel.js, extended) ──
+  // ── intent logic ──
   function groupOf(r) { return r.newEntry ? "create" : (r.kind === "counter" || r.counter ? "counter" : "update"); }
   var GROUP_LABEL = { update: "Update existing content", create: "Create new content", counter: "Counter-narrative / defend" };
   function recNum(id) { return id.replace(/\D/g, ""); }

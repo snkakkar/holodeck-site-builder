@@ -602,8 +602,7 @@
   function handoffToAgent(query) {
     closeOverlay();
     // Hand the query to Coco. WebCuration.ask() routes through the deterministic
-    // engine by default (no org dependency, no hang) and only falls back to the
-    // live agent when USE_LIVE_AGENT is true.
+    // engine (no org dependency, no hang).
     if (window.WebCuration && window.WebCuration.ask) {
       window.WebCuration.ask('I\'m looking for ' + query + '. Can you help me find the best options?');
     } else if (window.WebCuration && window.WebCuration.expand) {
