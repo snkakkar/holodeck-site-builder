@@ -503,6 +503,12 @@
     return new Promise(function (resolve) { setTimeout(resolve, ms); });
   }
 
+  // opts.signal (AbortSignal) lets the caller cancel: the batch/sweep loops
+  // stop issuing new image calls once it fires.
+  function isAborted(opts) {
+    return !!(opts && opts.signal && opts.signal.aborted);
+  }
+
   // Shared brand-safety guardrail appended to every image prompt — without
   // it Gemini has drawn a recognizable competitor's logo/product (e.g. a
   // New Balance shoe for a Nike-brand build) since "no logos" alone doesn't
@@ -548,6 +554,7 @@
     const total = todo.length;
 
     function runBatch(start) {
+      if (isAborted(opts)) return Promise.resolve();
       const slice = todo.slice(start, start + batchSize);
       if (!slice.length) return Promise.resolve();
       return Promise.all(slice.map(function (p) {
@@ -575,7 +582,7 @@
     }
     function sweepRound(round) {
       const missing = missingNow();
-      if (!missing.length) return Promise.resolve();
+      if (!missing.length || isAborted(opts)) return Promise.resolve();
       return Promise.all(missing.map(function (p) {
         return gemini.generateImage({ prompt: photoPrompt(p, cx) })
           .then(function (url) { if (url) images[p.id] = url; })
@@ -584,7 +591,7 @@
           });
       })).then(function () {
         const stillMissing = missingNow();
-        if (!stillMissing.length || round >= 1) {
+        if (!stillMissing.length || round >= 1 || isAborted(opts)) {
           if (stillMissing.length && window.console) {
             console.warn("[photos] " + stillMissing.length + " of " + total + " product photos missing after retry: " +
               stillMissing.map(function (p) { return p.id; }).join(", "));
@@ -637,6 +644,7 @@
     }
 
     function runBatch(start) {
+      if (isAborted(opts)) return Promise.resolve();
       const slice = todo.slice(start, start + batchSize);
       if (!slice.length) return Promise.resolve();
       return Promise.all(slice.map(function (post) {
@@ -653,14 +661,14 @@
     // same reason.
     function sweepRound(round) {
       const missing = todo.filter(function (post) { return !images[post.id]; });
-      if (!missing.length) return Promise.resolve();
+      if (!missing.length || isAborted(opts)) return Promise.resolve();
       return Promise.all(missing.map(function (post) {
         return shootOne(post).catch(function (err) {
           if (window.console) console.warn("[styled-photos] retry " + round + " " + post.id + " failed:", (err && err.message) || err);
         });
       })).then(function () {
         const stillMissing = todo.filter(function (post) { return !images[post.id]; });
-        if (!stillMissing.length || round >= 1) {
+        if (!stillMissing.length || round >= 1 || isAborted(opts)) {
           if (stillMissing.length && window.console) {
             console.warn("[styled-photos] " + stillMissing.length + " of " + total + " styled-post photos missing after retry: " +
               stillMissing.map(function (post) { return post.id; }).join(", "));
@@ -721,7 +729,7 @@
     const gemini = window.HOLO_GEMINI;
     const result = { heroImage: "", heroImageSignedIn: "" };
 
-    if (!gemini) return Promise.resolve(result);
+    if (!gemini || isAborted(opts)) return Promise.resolve(result);
 
     const categorySummary = categorySummaryFrom(opts.catalog);
     const jobs = [

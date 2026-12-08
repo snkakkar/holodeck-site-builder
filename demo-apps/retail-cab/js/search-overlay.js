@@ -27,7 +27,7 @@
   var AGENT_ICON = overlayHasGeneratedBrand() ? '✨' : '🤠';
   var BRAND_NAME = _brand.name || "Cavender's";
 
-  var RECENT_KEY = 'nto_recent_searches';
+  var RECENT_KEY = HoloUtil.storageKey('nto_recent_searches');
   var MAX_RECENT = 6;
   var _overlay = null;
   var _debounceTimer = null;
@@ -51,7 +51,7 @@
   // ── Recent Searches ──
   function getRecentSearches() {
     try {
-      return JSON.parse(sessionStorage.getItem(RECENT_KEY) || '[]');
+      return HoloUtil.safeParse(RECENT_KEY, [], Array.isArray);
     } catch (_) { return []; }
   }
 
@@ -195,7 +195,7 @@
       // path since their text IS a literal category name.
       html += '<button class="search-trending-item" data-query="' + escapeHtml(t.text) + '"' +
         (t.id ? ' data-trend-id="' + escapeHtml(t.id) + '"' : '') + '>' +
-        '<span class="search-trending-icon">' + t.icon + '</span>' +
+        '<span class="search-trending-icon">' + escapeHtml(t.icon) + '</span>' +
         '<span class="search-trending-text">' + escapeHtml(t.text) + '</span>' +
         '<svg class="search-trending-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg>' +
       '</button>';
@@ -259,13 +259,13 @@
     suggestions.forEach(function (s) {
       if (s.type === 'category') {
         html += '<button class="search-suggestion-item" data-query="' + escapeHtml(s.text) + '">' +
-          '<span class="search-suggestion-icon">' + (s.icon || '📂') + '</span>' +
+          '<span class="search-suggestion-icon">' + escapeHtml(s.icon || '📂') + '</span>' +
           '<span class="search-suggestion-text">' + highlightMatch(s.text, value) + '</span>' +
           '<span class="search-suggestion-count">' + s.count + ' products</span>' +
         '</button>';
       } else if (s.type === 'activity') {
         html += '<button class="search-suggestion-item" data-query="' + escapeHtml(s.text) + '">' +
-          '<span class="search-suggestion-icon">' + (s.icon || '🔍') + '</span>' +
+          '<span class="search-suggestion-icon">' + escapeHtml(s.icon || '🔍') + '</span>' +
           '<span class="search-suggestion-text">' + highlightMatch(s.text, value) + '</span>' +
           '<span class="search-suggestion-badge">AI Suggested</span>' +
         '</button>';
@@ -422,9 +422,9 @@
         '<span class="search-agent-cta-icon">' + AGENT_ICON + '</span>' +
         '<div class="search-agent-cta-text">' +
           '<strong>Want personalized recommendations?</strong>' +
-          '<span>Ask ' + AGENT_NAME + ', our AI ' + AGENT_ROLE + ', for curated picks tailored to you.</span>' +
+          '<span>Ask ' + escapeHtml(AGENT_NAME) + ', our AI ' + escapeHtml(AGENT_ROLE) + ', for curated picks tailored to you.</span>' +
         '</div>' +
-        '<button class="search-agent-cta-btn" id="search-ask-trail">Ask ' + AGENT_NAME + ' →</button>' +
+        '<button class="search-agent-cta-btn" id="search-ask-trail">Ask ' + escapeHtml(AGENT_NAME) + ' →</button>' +
       '</div>' +
     '</div>';
 
@@ -575,7 +575,7 @@
 
     // Agent handoff
     html += '<button class="search-agent-handoff" id="search-empty-ask-trail">' +
-      AGENT_ICON + ' Ask ' + AGENT_NAME + ', our AI ' + AGENT_ROLE + ' →' +
+      AGENT_ICON + ' Ask ' + escapeHtml(AGENT_NAME) + ', our AI ' + escapeHtml(AGENT_ROLE) + ' →' +
     '</button>';
 
     html += '</div>';

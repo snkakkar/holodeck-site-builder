@@ -182,6 +182,9 @@
   // in-flight fetches abort, and we re-check at each stage so a cancelled
   // export never reaches the download step.
   let _signal = null;
+  // Remote images that could not be baked into the ZIP during this export
+  // (they keep expiring signed URLs). Reset per export; surfaced to the user.
+  let _bakeFailures = [];
   function isCancelled() { return !!(_signal && _signal.aborted); }
   function assertNotCancelled() {
     if (isCancelled()) {
@@ -197,6 +200,7 @@
   function downloadCompleteDemoZip(state, opts) {
     _onProgress = (opts && typeof opts.onProgress === "function") ? opts.onProgress : null;
     _signal = (opts && opts.signal) || null;
+    _bakeFailures = [];
     report(0.03, "Preparing files…");
     return buildDemoZipPayload(state).then(function (payload) {
       assertNotCancelled();
@@ -212,6 +216,7 @@
       setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 250);
       _onProgress = null;
       _signal = null;
+      payload.bakeFailures = _bakeFailures.slice();
       return payload;
     }, function (err) { _onProgress = null; _signal = null; throw err; });
   }
@@ -543,7 +548,9 @@
     const shrinkTo = {};
     function localPathFor(url, maxW) {
       if (maxW) {
-        shrinkTo[url] = maxW;
+        // A URL shared by several slots (product + hero) keeps the LARGEST
+        // requested width so the biggest consumer isn't downscaled.
+        shrinkTo[url] = Math.max(shrinkTo[url] || 0, maxW);
         if (urlToLocal[url]) urlToLocal[url] = urlToLocal[url].replace(/\.png$/, ".jpg");
       }
       if (urlToLocal[url]) return urlToLocal[url];
@@ -646,12 +653,18 @@
         return fetchBytes(0).then(function (buf) {
           return shrinkTo[url] ? shrinkImage(buf, shrinkTo[url]) : buf;
         }).then(function (buf) {
+          // Name the file after the bytes we actually have: a failed shrink
+          // returns the original (often PNG) bytes, which must not sit under .jpg.
+          const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+          const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+          urlToLocal[url] = urlToLocal[url].replace(/\.(png|jpg)$/, isPng ? ".png" : ".jpg");
           images.push({ dest: urlToLocal[url], content: new Uint8Array(buf) });
           baked[url] = true;
           bumpPhotos();
         }).catch(function (err) {
           if (isCancelled()) return;   // cancelled: not a real bake failure
           failedBakes.push(url);
+          _bakeFailures.push(url);
           bumpPhotos();
           if (typeof console !== "undefined" && console.warn) {
             console.warn("[holo] retailCab: failed to bake image " + url + " — leaving the live URL in place", err && err.message);

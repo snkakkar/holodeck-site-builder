@@ -29,15 +29,15 @@
     'demi-fine, home, or sunglasses collection item.');
   var ELIGIBLE_NAME = OFFER.eligibleFirstName ||
     (GEN_BRAND ? ((((_BC.persona || {}).identity || {}).firstName) || 'Rachel') : 'Rachel');
-  var LEGACY_APPLIED_KEY = 'nto_promo_applied'; // pre-multi-offer birthday key
-  var SHOWN_KEY = 'nto_bday_toast_shown';
+  var LEGACY_APPLIED_KEY = HoloUtil.storageKey('nto_promo_applied'); // pre-multi-offer birthday key
+  var SHOWN_KEY = HoloUtil.storageKey('nto_bday_toast_shown');
   var STORE = window.sessionStorage;
 
   // ── Multi-offer manager (read by profile / checkout) ────────────────────────
   // Each offer's activation lives under `nto_offer_<id>_applied`. Up to two
   // offers stack at checkout; `conflictsWith` (from BrandConfig) is the single
   // source of the mutual-exclusion rule.
-  function offerKey(id) { return 'nto_offer_' + id + '_applied'; }
+  function offerKey(id) { return HoloUtil.storageKey('nto_offer_' + id + '_applied'); }
 
   function currentFirstName() {
     var id = window.WebCuration && window.WebCuration.getUserIdentity
@@ -241,7 +241,7 @@
     }).catch(function () { return []; });
   }
 
-  function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+  var esc = HoloUtil.escapeHtml;
 
   // ── Toast ────────────────────────────────────────────────────────────────
   function dismiss(toast) {
@@ -262,10 +262,10 @@
       '<button class="bday-toast-close" aria-label="Dismiss">&times;</button>' +
       '<div class="bday-toast-emoji">🎂</div>' +
       '<div class="bday-toast-body">' +
-        '<div class="bday-toast-title">' + greeting() + '</div>' +
+        '<div class="bday-toast-title">' + esc(greeting()) + '</div>' +
         '<div class="bday-toast-text">' + subline() + '</div>' +
         '<div class="bday-toast-recs" aria-hidden="true"></div>' +
-        '<div class="bday-toast-code">CODE <strong>' + CODE + '</strong></div>' +
+        '<div class="bday-toast-code">CODE <strong>' + esc(CODE) + '</strong></div>' +
         '<button class="bday-toast-cta">Shop your reward &rarr;</button>' +
       '</div>';
 

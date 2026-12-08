@@ -166,14 +166,14 @@
   }
 
   // ── User identity for personalization ──
-  var _userIdentity = JSON.parse(sessionStorage.getItem('nto_user_identity') || 'null');
+  var _userIdentity = HoloUtil.safeParse(HoloUtil.storageKey('nto_user_identity'), null, function (v) { return typeof v === 'object' && !Array.isArray(v); });
   // e.g. { email: "jane@example.com", name: "Jane" }
 
   function setUserIdentity(identity) {
     _userIdentity = identity;
     try {
-      if (identity) sessionStorage.setItem('nto_user_identity', JSON.stringify(identity));
-      else sessionStorage.removeItem('nto_user_identity');
+      if (identity) sessionStorage.setItem(HoloUtil.storageKey('nto_user_identity'), JSON.stringify(identity));
+      else sessionStorage.removeItem(HoloUtil.storageKey('nto_user_identity'));
     } catch(_) {}
     console.log('[WebCuration] User identified:', identity ? identity.email : 'anonymous');
 
@@ -211,7 +211,7 @@
 
   // ── Cart state (demo only — sessionStorage) ──
   // Enhanced: each item stores { name, image, price, category, family, quantity, addedAt }
-  var _cart = JSON.parse(sessionStorage.getItem('nto_cart') || '[]');
+  var _cart = HoloUtil.safeParse(HoloUtil.storageKey('nto_cart'), [], HoloUtil.isItemList);
 
   // Migrate legacy cart items that only had { name, addedAt }
   function migrateCartItems() {
@@ -234,7 +234,7 @@
       }
     });
     if (changed) {
-      try { sessionStorage.setItem('nto_cart', JSON.stringify(_cart)); } catch(_) {}
+      try { sessionStorage.setItem(HoloUtil.storageKey('nto_cart'), JSON.stringify(_cart)); } catch(_) {}
     }
   }
 
@@ -306,7 +306,7 @@
       _cart.push(item);
     }
 
-    try { sessionStorage.setItem('nto_cart', JSON.stringify(_cart)); } catch(_) {}
+    try { sessionStorage.setItem(HoloUtil.storageKey('nto_cart'), JSON.stringify(_cart)); } catch(_) {}
     updateCartBadge();
     // Bounce the cart badge
     var badge = document.querySelector('.cart-count');
@@ -319,7 +319,7 @@
 
   function removeFromCart(productName) {
     _cart = _cart.filter(function(item) { return item.name !== productName; });
-    try { sessionStorage.setItem('nto_cart', JSON.stringify(_cart)); } catch(_) {}
+    try { sessionStorage.setItem(HoloUtil.storageKey('nto_cart'), JSON.stringify(_cart)); } catch(_) {}
     updateCartBadge();
   }
 
@@ -334,7 +334,7 @@
         break;
       }
     }
-    try { sessionStorage.setItem('nto_cart', JSON.stringify(_cart)); } catch(_) {}
+    try { sessionStorage.setItem(HoloUtil.storageKey('nto_cart'), JSON.stringify(_cart)); } catch(_) {}
     updateCartBadge();
   }
 
@@ -352,7 +352,7 @@
 
   function clearCart() {
     _cart = [];
-    try { sessionStorage.setItem('nto_cart', JSON.stringify(_cart)); } catch(_) {}
+    try { sessionStorage.setItem(HoloUtil.storageKey('nto_cart'), JSON.stringify(_cart)); } catch(_) {}
     updateCartBadge();
   }
 
@@ -524,7 +524,7 @@
   function renderHeroBanner(item) {
     var banner = document.createElement('div');
     banner.className = 'curation-hero-banner';
-    var bgStyle = item.ImageURL ? 'background-image:url(' + escapeHtml(proxyImg(item.ImageURL)) + ')' : '';
+    var bgStyle = item.ImageURL ? 'background-image:' + escapeHtml(HoloUtil.cssUrl(proxyImg(item.ImageURL))) : '';
     banner.innerHTML = '\
       <div class="curation-hero-bg" style="' + bgStyle + '">\
         <div class="curation-hero-overlay"></div>\
@@ -917,7 +917,7 @@
       var heroContainer = document.getElementById('hero-banner-slot');
       if (heroContainer) {
         heroContainer.innerHTML = heroBanners.map(function(item) {
-          var bgStyle = item.ImageURL ? 'background-image:url(' + escapeHtml(proxyImg(item.ImageURL)) + ')' : '';
+          var bgStyle = item.ImageURL ? 'background-image:' + escapeHtml(HoloUtil.cssUrl(proxyImg(item.ImageURL))) : '';
           return '<div class="main-hero-banner" style="' + bgStyle + '">' +
             '<div class="main-hero-overlay"></div>' +
             '<div class="main-hero-content">' +
@@ -1027,7 +1027,7 @@
     inputBar.className = 'curation-chat-input';
     inputBar.innerHTML = '\
       <div class="curation-chat-input-wrapper">\
-        <input type="text" id="curation-chat-field" class="curation-chat-field" placeholder="Ask ' + AGENT_NAME + ' about ' + navWords(2) + '..." autocomplete="off" />\
+        <input type="text" id="curation-chat-field" class="curation-chat-field" placeholder="Ask ' + escapeHtml(AGENT_NAME) + ' about ' + escapeHtml(navWords(2)) + '..." autocomplete="off" />\
         <button id="curation-chat-send" class="curation-chat-send" aria-label="Send message">\
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\
             <line x1="22" y1="2" x2="11" y2="13"></line>\
@@ -3141,7 +3141,7 @@
       welcome.options = cocoWelcomeOptions();
     }
     renderCuration(welcome);
-    sessionStorage.setItem('nto_chat_seen', '1');
+    sessionStorage.setItem(HoloUtil.storageKey('nto_chat_seen'), '1');
     // Default: start collapsed as a small chat bubble so the greeting/chips are
     // ready but don't take screen space until opened. On sign-in (keepOpen) we
     // expand instead, so the freshly-added service chips are visible at once.

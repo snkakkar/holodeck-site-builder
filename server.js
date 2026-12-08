@@ -3,6 +3,8 @@ const path = require("path");
 const fs = require("fs");
 const { jwtVerify, SignJWT, createRemoteJWKSet } = require("jose");
 const compression = require("compression");
+const dns = require("dns");
+const net = require("net");
 
 // ── .env loading ───────────────────────────────────────────────
 // Populate process.env from a gitignored .env before reading any
@@ -31,6 +33,34 @@ app.use(
     },
   })
 );
+
+// ── Baseline security headers ──────────────────────────────────
+// nosniff stops a mislabelled response being sniffed into HTML/script;
+// SAMEORIGIN keeps the app out of foreign frames while the builder's own
+// same-origin preview iframes keep working.
+app.use((_req, res, next) => {
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("X-Frame-Options", "SAMEORIGIN");
+  next();
+});
+
+// Image types the proxies will relay. SVG is deliberately absent: it can
+// carry script and would execute on this origin if opened top-level.
+const SAFE_PROXY_IMAGE_TYPES = new Set([
+  "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/webp", "image/gif", "image/avif",
+]);
+function safeProxyImageType(contentType) {
+  const t = String(contentType || "").split(";")[0].trim().toLowerCase();
+  return SAFE_PROXY_IMAGE_TYPES.has(t) ? t : null;
+}
+// Defence in depth on relayed bytes: no sniffing, and a sandboxed CSP so
+// even a type confusion cannot run script against the app origin.
+function setProxiedImageHeaders(res, type) {
+  res.set("Content-Type", type);
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Content-Security-Policy", "sandbox; default-src 'none'");
+  res.set("Content-Disposition", "inline; filename=image");
+}
 
 // ── Gemini config ──────────────────────────────────────────────
 // The API key lives ONLY here, server-side, read from the env. The
@@ -879,17 +909,11 @@ app.post("/api/gemini/generate-image", requireHolodeckAuth, userInflightCap, rat
 // paths into displayable URLs (and again right before export). Paths
 // that can't be signed (not ai/, sign failure) are simply omitted from
 // the result — the caller leaves a placeholder. Permissive CORS so a
-// same-origin exported deck could refresh too; the bucket stays private
+// same-origin deck could refresh too (no cross-origin CORS: the call is
+// Bearer-gated and same-origin only); the bucket stays private
 // and only ai/ paths are signable (see signGcsUrl), so this exposes
 // nothing beyond the demo images it already generated.
-app.options("/api/asset/sign", (_req, res) => {
-  res.set("Access-Control-Allow-Origin", "*");
-  res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.sendStatus(204);
-});
 app.post("/api/asset/sign", requireHolodeckAuth, async (req, res) => {
-  res.set("Access-Control-Allow-Origin", "*");
   if (!gcsConfigured()) {
     return res.status(503).json({ error: "GCS not configured", urls: {} });
   }
@@ -1126,7 +1150,6 @@ app.get("/api/logo", requireHolodeckAuth, async (req, res) => {
 // storage.googleapis.com so it can't be used as an open proxy; the
 // URL still carries its own signature (we don't add credentials).
 app.get("/api/asset/proxy", requireHolodeckAuth, async (req, res) => {
-  res.set("Access-Control-Allow-Origin", "*");
   const raw = typeof req.query.url === "string" ? req.query.url : "";
   let parsed;
   try { parsed = new URL(raw); } catch (_) { parsed = null; }
@@ -1146,10 +1169,10 @@ app.get("/api/asset/proxy", requireHolodeckAuth, async (req, res) => {
       upstream = await fetchWithTimeout(parsed.toString(), { redirect: "follow" }, FETCH_TIMEOUT_PROXY_MS);
     }
     if (!upstream.ok) return res.status(upstream.status).json({ error: `upstream ${upstream.status}` });
-    const type = upstream.headers.get("content-type") || "image/png";
-    if (!/^image\//i.test(type)) return res.status(415).json({ error: "not an image" });
+    const type = safeProxyImageType(upstream.headers.get("content-type") || "image/png");
+    if (!type) return res.status(415).json({ error: "not a supported image" });
     const buf = await readCapped(upstream, PROXY_MAX_IMAGE_BYTES);
-    res.set("Content-Type", type);
+    setProxiedImageHeaders(res, type);
     res.set("Cache-Control", "private, max-age=3600");
     return res.send(buf);
   } catch (_) {
@@ -1176,31 +1199,82 @@ const RETAILCAB_ALLOWED_HOSTS = new Set(
   )
 );
 const RETAILCAB_MAX_DYNAMIC_HOSTS = 200;
-let _retailCabDynamicHostCount = 0;
+// Hosts discovered by a scrape are remembered only briefly, so one user's
+// scrape cannot leave a permanent open-fetch entry (or fill the table
+// forever). host → expiry epoch ms.
+const RETAILCAB_DYNAMIC_HOST_TTL_MS = 6 * 60 * 60 * 1000;
+const _retailCabDynamicHosts = new Map();
 
+function retailCabNormalizeHost(hostname) {
+  // WHATWG keeps brackets on IPv6 literals; DNS names may carry a trailing dot.
+  return String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+}
+function retailCabDynamicHostLive(h) {
+  const exp = _retailCabDynamicHosts.get(h);
+  if (exp === undefined) return false;
+  if (exp <= Date.now()) { _retailCabDynamicHosts.delete(h); return false; }
+  return true;
+}
 function retailCabHostAllowed(hostname) {
-  const h = String(hostname || "").toLowerCase();
+  const h = retailCabNormalizeHost(hostname);
   if (RETAILCAB_ALLOWED_HOSTS.has(h)) return true;
   for (const allowed of RETAILCAB_ALLOWED_HOSTS) {
     if (allowed.indexOf(".") === -1) continue;
     if (h === allowed || h.endsWith("." + allowed)) return true;
   }
-  return false;
+  return retailCabDynamicHostLive(h);
 }
 function retailCabRegisterHost(hostname) {
-  const h = String(hostname || "").toLowerCase();
-  if (!h || retailCabHostAllowed(h)) return;
-  if (_retailCabDynamicHostCount >= RETAILCAB_MAX_DYNAMIC_HOSTS) return;
-  RETAILCAB_ALLOWED_HOSTS.add(h);
-  _retailCabDynamicHostCount += 1;
+  const h = retailCabNormalizeHost(hostname);
+  if (!h || retailCabBlockedHost(h) || retailCabHostAllowed(h)) return;
+  if (_retailCabDynamicHosts.size >= RETAILCAB_MAX_DYNAMIC_HOSTS) {
+    for (const k of Array.from(_retailCabDynamicHosts.keys())) retailCabDynamicHostLive(k);
+    if (_retailCabDynamicHosts.size >= RETAILCAB_MAX_DYNAMIC_HOSTS) return;
+  }
+  _retailCabDynamicHosts.set(h, Date.now() + RETAILCAB_DYNAMIC_HOST_TTL_MS);
 }
+
+// Non-routable / internal ranges, as a BlockList so IPv4, IPv6 and
+// IPv4-mapped IPv6 (::ffff:a.b.c.d) are all checked uniformly.
+const RETAILCAB_BLOCKED_NETS = new net.BlockList();
+[
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+  ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16],
+  ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4],
+].forEach(([addr, bits]) => RETAILCAB_BLOCKED_NETS.addSubnet(addr, bits, "ipv4"));
+[
+  ["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8],
+  ["64:ff9b::", 96], ["100::", 64],
+].forEach(([addr, bits]) => RETAILCAB_BLOCKED_NETS.addSubnet(addr, bits, "ipv6"));
+
+function retailCabBlockedIp(ip) {
+  const fam = net.isIPv4(ip) ? "ipv4" : net.isIPv6(ip) ? "ipv6" : null;
+  if (!fam) return true; // not a literal we can classify → refuse
+  try { return RETAILCAB_BLOCKED_NETS.check(ip, fam); } catch (_) { return true; }
+}
+// Literal-only (synchronous) check: names that are internal by spelling and
+// IP literals in private ranges. The WHATWG URL parser has already folded
+// decimal/hex/octal IPv4 forms into dotted quads and IPv4-mapped IPv6 into
+// hex groups, which BlockList handles.
 function retailCabBlockedHost(hostname) {
-  const h = String(hostname || "").toLowerCase();
-  if (!h || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal")) return true;
-  if (/^(127\.|10\.|0\.|169\.254\.|::1|fe80:|fc00:|fd)/.test(h)) return true;
-  if (/^192\.168\./.test(h)) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+  const h = retailCabNormalizeHost(hostname);
+  if (!h || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local")) return true;
+  if (net.isIP(h)) return retailCabBlockedIp(h);
   return false;
+}
+// Full check: literal rules, then resolve and require EVERY address to be
+// public. Narrows (does not fully close) DNS rebinding — Node's fetch gives
+// no hook to pin the connected address without adding a dependency.
+async function retailCabAssertPublicHost(hostname) {
+  const h = retailCabNormalizeHost(hostname);
+  if (retailCabBlockedHost(h)) return false;
+  if (net.isIP(h)) return true;
+  try {
+    const addrs = await dns.promises.lookup(h, { all: true, verbatim: true });
+    return addrs.length > 0 && addrs.every((a) => !retailCabBlockedIp(a.address));
+  } catch (_) {
+    return false;
+  }
 }
 
 function retailCabAbsolutize(base, u) {
@@ -1328,8 +1402,9 @@ function retailCabExtractMeta(html, baseUrl) {
 // ── Scrape/proxy hardening ─────────────────────────────────────
 // • Redirects are followed by hand so EVERY hop is re-checked against the
 //   SSRF guard (fetch's redirect:"follow" would let a public host 302 us to
-//   169.254.169.254 or an internal service). Hostname-based like the rest of
-//   the guard — it does not defend against DNS rebinding.
+//   169.254.169.254 or an internal service). Each hop is also resolved and
+//   every address checked (retailCabAssertPublicHost) and limited to ports
+//   80/443.
 // • Bodies are read with a byte cap so one huge page/image can't pin dyno memory.
 // • /api/scrape/site results are cached briefly: 50 users analyzing the same
 //   customer shouldn't mean 50 live fetches of their site.
@@ -1347,7 +1422,8 @@ async function fetchGuarded(url, opts, ms, allow) {
   for (let hop = 0; hop <= SCRAPE_MAX_REDIRECTS; hop++) {
     const u = new URL(current);
     if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("bad redirect protocol");
-    if (!allow(u.hostname)) throw new Error("redirect to blocked host");
+    if (u.port && u.port !== "80" && u.port !== "443") throw new Error("blocked port");
+    if (!allow(u.hostname) || !(await retailCabAssertPublicHost(u.hostname))) throw new Error("redirect to blocked host");
     const upstream = await fetchWithTimeout(current, { ...(opts || {}), redirect: "manual" }, ms);
     if (upstream.status >= 300 && upstream.status < 400 && upstream.headers.get("location")) {
       try { await upstream.body.cancel(); } catch (_) { /* nothing to cancel */ }
@@ -1421,10 +1497,10 @@ app.get("/api/scrape/img-proxy", imgProxyRateLimit, async (req, res) => {
     const upstream = await fetchGuarded(parsed.toString(), {}, FETCH_TIMEOUT_PROXY_MS,
       (h) => !retailCabBlockedHost(h) && retailCabHostAllowed(h));
     if (!upstream.ok) return res.status(502).json({ error: `upstream ${upstream.status}` });
-    const type = upstream.headers.get("content-type") || "application/octet-stream";
-    if (!/^image\//i.test(type)) return res.status(415).json({ error: "not an image" });
+    const type = safeProxyImageType(upstream.headers.get("content-type"));
+    if (!type) return res.status(415).json({ error: "not a supported image" });
     const buf = await readCapped(upstream, PROXY_MAX_IMAGE_BYTES);
-    res.set("Content-Type", type);
+    setProxiedImageHeaders(res, type);
     res.set("Cache-Control", "public, max-age=86400");
     return res.send(buf);
   } catch (_) {
@@ -1802,23 +1878,32 @@ app.get("/favicon.ico", function (_req, res) { res.status(204).end(); });
 // builder scripts on every navigation, while HTML entry points stay
 // no-cache so a new deploy is picked up immediately. env-config.js has
 // its own no-store route above and isn't affected.
-app.use(
-  express.static(rootDir, {
-    extensions: ["html"],
-    setHeaders(res, filePath) {
-      if (/\.html$/i.test(filePath)) {
-        res.set("Cache-Control", "no-cache");
-      } else if (/\.(?:js|mjs|css)$/i.test(filePath)) {
-        // no-cache (not no-store): the browser may keep a copy but MUST
-        // revalidate with the server every load, so an edited builder/demo
-        // script is picked up on a normal reload instead of being served
-        // stale for up to an hour. Static assets (images/fonts) below keep
-        // their default (no explicit header).
-        res.set("Cache-Control", "no-cache");
-      }
-    },
-  })
-);
+const staticOptions = {
+  extensions: ["html"],
+  setHeaders(res, filePath) {
+    if (/\.html$/i.test(filePath)) {
+      res.set("Cache-Control", "no-cache");
+    } else if (/\.(?:js|mjs|css)$/i.test(filePath)) {
+      // no-cache (not no-store): the browser may keep a copy but MUST
+      // revalidate with the server every load, so an edited builder/demo
+      // script is picked up on a normal reload instead of being served
+      // stale for up to an hour. Static assets (images/fonts) below keep
+      // their default (no explicit header).
+      res.set("Cache-Control", "no-cache");
+    }
+  },
+};
+// Explicit allow-list: ONLY the public front-end trees are served. The repo
+// root also holds server.js, db/*.sql, auth-service/, config/, test/, the
+// service-account key files and .env, none of which may ever be reachable.
+["builder", "demo", "demo-apps"].forEach((dir) => {
+  app.use("/" + dir, express.static(path.join(rootDir, dir), staticOptions));
+});
+const rootIndexFile = path.join(rootDir, "index.html");
+app.get(["/", "/index.html"], (_req, res) => {
+  res.set("Cache-Control", "no-cache");
+  res.sendFile(rootIndexFile);
+});
 
 app.listen(port, () => {
   console.log(`Holodeck server listening on port ${port}`);

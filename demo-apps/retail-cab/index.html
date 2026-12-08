@@ -179,6 +179,62 @@
        Loaded FIRST so every script below can read window.BrandConfig
        synchronously. To rebrand: edit this file + products.json + the CSS
        :root token block. -->
+  <!-- Shared helpers (escape / CSS url / safe JSON / per-customer storage keys).
+       Inline on purpose: a generated export REPLACES js/brand-config.js wholesale,
+       so anything that must survive into exports lives here, loaded first. -->
+  <script>
+    window.HoloUtil = (function () {
+      function escapeHtml(str) {
+        if (str == null) return '';
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+      // A quoted, fully-escaped CSS url("...") token (safe inside a CSS value;
+      // HTML-escape the result separately if it goes into a style="" attribute).
+      function cssUrl(u) {
+        return 'url("' + String(u == null ? '' : u).replace(/[\\"\n\r\f()]/g, function (c) {
+          return '%' + ('0' + c.charCodeAt(0).toString(16)).slice(-2).toUpperCase();
+        }) + '")';
+      }
+      // JSON.parse sessionStorage with a fallback; a corrupt/tampered value must
+      // not throw at script load. `validate` (optional) gates the parsed shape.
+      function safeParse(key, fallback, validate) {
+        try {
+          var v = JSON.parse(sessionStorage.getItem(key));
+          if (v == null) return fallback;
+          return (!validate || validate(v)) ? v : fallback;
+        } catch (e) { return fallback; }
+      }
+      function isItemList(v) {
+        return Array.isArray(v) && v.every(function (x) { return x && typeof x === 'object' && (x.name == null || typeof x.name === 'string'); });
+      }
+      // Namespace session state per customer so two previews on one origin do
+      // not share carts / identity. A ?holo token namespaces the preview; with
+      // none (baked export) the legacy un-namespaced key is kept unchanged.
+      var _tok = null;
+      try { _tok = new URLSearchParams(window.location.search).get('holo'); } catch (e) {}
+      // One-time migration: the FIRST time this tab sees a token, adopt any
+      // pre-namespacing nto_* keys into it so an in-progress demo keeps its
+      // cart/identity. Later tokens start clean (no cross-customer bleed).
+      if (_tok) {
+        try {
+          if (sessionStorage.getItem('holo-ns') == null) {
+            Object.keys(sessionStorage).forEach(function (k) {
+              if (k.indexOf('nto_') === 0) {
+                sessionStorage.setItem(k + ':' + _tok, sessionStorage.getItem(k));
+                sessionStorage.removeItem(k);
+              }
+            });
+          }
+          sessionStorage.setItem('holo-ns', _tok);
+        } catch (e) {}
+      } else {
+        try { _tok = sessionStorage.getItem('holo-ns'); } catch (e) {}
+      }
+      function storageKey(base) { return _tok ? base + ':' + _tok : base; }
+      return { escapeHtml: escapeHtml, cssUrl: cssUrl, safeParse: safeParse, isItemList: isItemList, storageKey: storageKey };
+    })();
+  </script>
   <script src="js/brand-config.js"></script>
   <!-- Stamp static brand surfaces (title, logo text, footer) from BrandConfig, then
        load persona.js through birthday-promo.js — all of which read window.BrandConfig
@@ -206,7 +262,11 @@
       // generated palette (brand.colors from derivePalette), override the token
       // knobs at runtime so the whole site reskins to the generated brand color
       // instead of rendering in the baked red. No-op when colors are absent.
-      var c = b.colors || {};
+      var c = {};
+      Object.keys(b.colors || {}).forEach(function (k) {
+        var v = b.colors[k];
+        if (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v.trim())) c[k] = v.trim();
+      });
       if (c.primary) {
         var root = document.documentElement;
         root.style.setProperty('--primary', c.primary);
@@ -248,10 +308,10 @@
         }
 
         var heroImg = absUrl((window.BrandConfig && window.BrandConfig.copy && window.BrandConfig.copy.heroImage) || b.heroImage || '');
-        root.style.setProperty('--hero-image', heroImg ? "url('" + heroImg.replace(/'/g, "\\'") + "')" : 'none');
+        root.style.setProperty('--hero-image', heroImg ? HoloUtil.cssUrl(heroImg) : 'none');
         // Signed-in "Insider" hero — same treatment, its own generated photo.
         var heroImgSignedIn = absUrl((window.BrandConfig && window.BrandConfig.copy && window.BrandConfig.copy.heroImageSignedIn) || '');
-        root.style.setProperty('--hero-image-signedin', heroImgSignedIn ? "url('" + heroImgSignedIn.replace(/'/g, "\\'") + "')" : 'none');
+        root.style.setProperty('--hero-image-signedin', heroImgSignedIn ? HoloUtil.cssUrl(heroImgSignedIn) : 'none');
 
         // The hero is a dynamic, per-customer CSS background-image, so a
         // static <link rel=preload> can't be hardcoded into the HTML — but
@@ -261,7 +321,7 @@
         // Preload only the hero this visitor will actually see (signed-in
         // state is in sessionStorage), not both.
         var signedIn = false;
-        try { var _id = JSON.parse(sessionStorage.getItem('nto_user_identity') || 'null'); signedIn = !!(_id && _id.email); } catch (e) {}
+        try { var _id = HoloUtil.safeParse(HoloUtil.storageKey('nto_user_identity'), null, function (v) { return typeof v === 'object' && !Array.isArray(v); }); signedIn = !!(_id && _id.email); } catch (e) {}
         var heroPreloadUrl = (signedIn && heroImgSignedIn) ? heroImgSignedIn : heroImg;
         if (heroPreloadUrl) {
           var heroPreload = document.createElement('link');
@@ -282,7 +342,7 @@
 
         // Lifestyle "our story" panel — same treatment as the hero photo.
         var lifeImg = absUrl((window.BrandConfig && window.BrandConfig.copy && window.BrandConfig.copy.lifestyleImage) || b.lifestyleImage || '');
-        root.style.setProperty('--lifestyle-image', lifeImg ? "url('" + lifeImg.replace(/'/g, "\\'") + "')" : 'none');
+        root.style.setProperty('--lifestyle-image', lifeImg ? HoloUtil.cssUrl(lifeImg) : 'none');
       }
 
         onReady(function () {
@@ -304,7 +364,7 @@
           if (nav && cats.length) {
             nav.innerHTML = cats.map(function (label) {
               var href = '/' + String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-              var esc = String(label).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+              var esc = HoloUtil.escapeHtml(label);
               return '<a href="' + href + '" class="nav-link">' + esc + '</a>';
             }).join('');
           }
@@ -319,7 +379,7 @@
             footerCol.innerHTML = (heading ? heading.outerHTML : '<h4 class="footer-heading">Shop By Category</h4>') +
               cats.map(function (label) {
                 var href = '/' + String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-                var esc = String(label).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                var esc = HoloUtil.escapeHtml(label);
                 return '<a href="' + href + '" class="footer-link">' + esc + '</a>';
               }).join('');
           }
@@ -365,13 +425,29 @@
         'js/search-overlay.js',
         'js/tour.js'
       ];
+      function showLoadError(msg) {
+        onReady(function () {
+          var main = document.querySelector('main') || document.body;
+          var box = document.createElement('div');
+          box.style.cssText = 'padding:40px;font:16px sans-serif;color:#b00020;text-align:center';
+          box.textContent = msg;
+          main.insertBefore(box, main.firstChild);
+        });
+      }
       function loadDownstream() {
         (function loadNext(i) {
           if (i >= DOWNSTREAM_SCRIPTS.length) return;
           var s = document.createElement('script');
           s.src = DOWNSTREAM_SCRIPTS[i];
           s.onload = function () { loadNext(i + 1); };
-          s.onerror = function () { loadNext(i + 1); };
+          s.onerror = function () {
+            // A missing module leaves later scripts reading undefined globals:
+            // log it and surface the same error box as a failed config load,
+            // but keep loading the rest so the page still degrades gracefully.
+            if (window.console && console.error) console.error('[boot] failed to load ' + s.src);
+            showLoadError("Part of the storefront failed to load (" + DOWNSTREAM_SCRIPTS[i] + ") — refresh, or regenerate the preview from the builder.");
+            loadNext(i + 1);
+          };
           document.head.appendChild(s);
         })(0);
       }
@@ -382,13 +458,7 @@
       }).catch(function (err) {
         // A broken/orphaned ?holo token must show an error, not silently
         // render the baked default brand — see brand-config.js.
-        onReady(function () {
-          var main = document.querySelector('main') || document.body;
-          var box = document.createElement('div');
-          box.style.cssText = 'padding:40px;font:16px sans-serif;color:#b00020;text-align:center';
-          box.textContent = "Couldn't load the preview configuration — please regenerate the preview from the builder.";
-          main.insertBefore(box, main.firstChild);
-        });
+        showLoadError("Couldn't load the preview configuration — please regenerate the preview from the builder.");
         if (window.console && console.error) console.error('[preview] brand-ready failed:', err);
       });
     })();
@@ -454,11 +524,11 @@
           '</div>';
           items.forEach(function(item) {
             html += '<div class="wishlist-item">' +
-              (item.image ? '<img class="wishlist-item-img" src="' + item.image + '" alt="">' :
+              (item.image ? '<img class="wishlist-item-img" src="' + HoloUtil.escapeHtml(item.image) + '" alt="">' :
                 '<div class="wishlist-item-img" style="display:flex;align-items:center;justify-content:center">♡</div>') +
               '<div class="wishlist-item-info">' +
-                '<div class="wishlist-item-name">' + (item.name || '') + '</div>' +
-                (item.price ? '<div class="wishlist-item-price">' + item.price + '</div>' : '') +
+                '<div class="wishlist-item-name">' + HoloUtil.escapeHtml(item.name) + '</div>' +
+                (item.price ? '<div class="wishlist-item-price">' + HoloUtil.escapeHtml(item.price) + '</div>' : '') +
               '</div>' +
               '<button class="wishlist-item-remove" data-remove-name="' + (item.name || '').replace(/"/g, '&quot;') + '">&times;</button>' +
             '</div>';
@@ -485,7 +555,7 @@
               e.stopPropagation();
               var items = window.Views.getWishlist();
               items.splice(0, items.length);
-              try { sessionStorage.setItem('nto_wishlist', '[]'); } catch(_) {}
+              try { sessionStorage.setItem(HoloUtil.storageKey('nto_wishlist'), '[]'); } catch(_) {}
               window.Views.updateWishlistBadge();
               window.Views.refreshWishlistHearts();
               renderWishlistPanel();
@@ -536,11 +606,11 @@
         document.body.style.overflow = '';
       }
 
-      function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+      var esc = HoloUtil.escapeHtml;
 
       function renderCartDrawer() {
         var WC = window.WebCuration;
-        var cart = WC && WC._getCart ? WC._getCart() : JSON.parse(sessionStorage.getItem('nto_cart') || '[]');
+        var cart = WC && WC._getCart ? WC._getCart() : HoloUtil.safeParse(HoloUtil.storageKey('nto_cart'), [], HoloUtil.isItemList);
         var total = WC && WC._getCartTotal ? WC._getCartTotal() : 0;
         var count = WC && WC._getCartItemCount ? WC._getCartItemCount() : cart.length;
 

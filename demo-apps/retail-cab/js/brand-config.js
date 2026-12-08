@@ -335,6 +335,36 @@
       };
     });
   }
+  // Preview payloads arrive from storage / window.name, i.e. from outside this
+  // page's trust boundary. Before applying one, check its shape and neutralise
+  // script-capable URL schemes and non-hex colors (danger-08). Returns a
+  // sanitised payload, or null when the shape is unusable.
+  var _BAD_URL = /^\s*(javascript|vbscript):|^\s*data:(?!image\/(png|jpe?g|gif|webp|avif);)/i;
+  function sanitizeValue(v, depth) {
+    if (depth > 12) return undefined;
+    if (typeof v === 'string') {
+      if (_BAD_URL.test(v)) return '';
+      return v;
+    }
+    if (Array.isArray(v)) return v.map(function (x) { return sanitizeValue(x, depth + 1); });
+    if (v && typeof v === 'object') {
+      var o = {};
+      Object.keys(v).forEach(function (k) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        o[k] = sanitizeValue(v[k], depth + 1);
+      });
+      return o;
+    }
+    return v;
+  }
+  function validatePayload(p) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+    var cfg = p.brandConfig ? p.brandConfig : p;
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return null;
+    if (cfg.brand != null && (typeof cfg.brand !== 'object' || Array.isArray(cfg.brand))) return null;
+    if (p.brandConfig && p.products != null && !Array.isArray(p.products)) return null;
+    return sanitizeValue(p, 0);
+  }
   function readPreviewPayload(token) {
     var key = 'holo-appconfig-' + token;
     var raw = null;
@@ -342,17 +372,35 @@
     if (!raw) return null;
     try { return JSON.parse(raw); } catch (e) { return null; }
   }
+  // window.name survives cross-origin navigation, so only trust it when this
+  // page is framed by a same-origin parent (the builder's preview iframe).
+  function framedBySameOrigin() {
+    try { return window.parent !== window && window.parent.location.origin === window.location.origin; }
+    catch (e) { return false; }
+  }
 
   var _holo = new URLSearchParams(window.location.search).get('holo');
-  var _payload = _holo ? readPreviewPayload(_holo) : null;
-  // Fallback for a payload too big for localStorage/sessionStorage (e.g. photos
-  // still inline as data: URLs): the Simple builder hands it over via the
-  // iframe's window.name instead. Only read when ?holo is set and storage had
-  // nothing, so every other load is unchanged.
-  if (_holo && !_payload && typeof window.name === 'string' && window.name.indexOf('holo-preview:') === 0) {
-    try { _payload = JSON.parse(window.name.slice('holo-preview:'.length)); } catch (e) { _payload = null; }
-    window.name = '';
+  var _payload = null;
+  var _copyKey = 'holo-preview-copy-' + _holo;
+  // Over-quota payloads (e.g. photos still inline as data: URLs) are handed over
+  // by the Simple builder via the iframe's window.name. A fresh iframe's
+  // window.name is newer than any stored copy, so it wins. Only read when ?holo
+  // is set and the page is framed by a same-origin parent.
+  if (_holo && framedBySameOrigin() && typeof window.name === 'string' && window.name.indexOf('holo-preview:') === 0) {
+    var _rawName = window.name.slice('holo-preview:'.length);
+    try { _payload = JSON.parse(_rawName); } catch (e) { _payload = null; }
+    // Keep a per-tab copy so reloading the iframe doesn't lose the handoff.
+    // Only drop window.name once that copy is safely stored; on quota it stays
+    // as the (reload-surviving) source.
+    if (_payload) {
+      try { window.sessionStorage.setItem(_copyKey, _rawName); window.name = ''; } catch (e) { /* quota: keep window.name */ }
+    }
   }
+  if (_holo && !_payload) _payload = readPreviewPayload(_holo);
+  if (_holo && !_payload) {
+    try { _payload = JSON.parse(window.sessionStorage.getItem(_copyKey) || 'null'); } catch (e) { _payload = null; }
+  }
+  if (_payload) _payload = validatePayload(_payload);
   if (_payload) {
     var _cfg = _payload.brandConfig ? _payload.brandConfig : _payload;
     if (_cfg && typeof _cfg === 'object') {
@@ -365,5 +413,12 @@
       window.__HOLO_PREVIEW_PRODUCTS = _payload.products;
     }
   }
-  window.__HOLO_BRAND_READY = Promise.resolve();
+  // A ?holo token with no usable payload (cleared storage, different origin,
+  // over-quota stash) must NOT silently render the baked Cavender's brand:
+  // reject so index.html's error path runs.
+  if (_holo && !_payload) {
+    window.__HOLO_BRAND_READY = Promise.reject(new Error('missing or invalid preview payload for token ' + _holo));
+  } else {
+    window.__HOLO_BRAND_READY = Promise.resolve();
+  }
 })();

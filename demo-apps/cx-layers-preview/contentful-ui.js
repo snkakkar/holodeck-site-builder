@@ -336,7 +336,7 @@
     pane.style.position = "relative";
     pv = document.createElement("iframe");
     pv.className = "ctf-pvframe"; pv.title = "Live storefront preview"; pv.hidden = true;
-    pv.src = "../retail-cab/";
+    pv.src = CX.storefrontSrc();
     pane.appendChild(pv);
     var t0 = Date.now();
     (function poll() {

@@ -448,8 +448,9 @@
           parsed.customerName = cx.customerName;
           return Object.assign(assemble(parsed), { usedGemini: true });
         })
-        .catch(function () {
-          status("AI call failed — using a customer-flavored template.", 1);
+        .catch(function (err) {
+          if (global.console) console.warn("[" + appId + "] AI generation failed:", (err && err.stack) || err);
+          status("AI call failed (" + ((err && err.message) || "unknown error") + ") — using a customer-flavored template.", 1);
           return Object.assign(assemble(fallbackFoundation(appId, cx)), { usedGemini: false });
         });
     });
@@ -498,6 +499,7 @@
         status("Site scrape failed (" + ((err && err.message) || "unknown error") + ") — continuing without it…", 0.15);
         return null;
       }).then(function (scraped) {
+        if (opts.signal && opts.signal.aborted) return fallback("Cancelled");
         status("Generating catalog & brand with Gemini…", 0.25);
         return gen.generate({
           prompt: F.promptForStorefront(cx, scraped),
@@ -520,14 +522,17 @@
           return Promise.all([
             F.generateProductPhotos(baseConfig.catalog, baseConfig.productImages, cx, {
               batchSize: opts.batch || 8,
+              signal: opts.signal,
               onProgress: function (d, t) { status("Product photos " + d + "/" + t + "…", 0.45 + (t ? 0.2 * d / t : 0)); },
             }),
             F.generateStyledPostPhotos(baseConfig.styledPosts, productsByName, cx, {
               batchSize: opts.batch || 8,
+              signal: opts.signal,
               onProgress: function (d, t) { status("Styled-post photos " + d + "/" + t + "…", 0.45 + (t ? 0.2 * d / t : 0)); },
             }),
             F.generateHeroImages(cx, {
               catalog: baseConfig.catalog,
+              signal: opts.signal,
               onProgress: function (d, t) { status("Hero photos " + d + "/" + t + "…", 0.45 + (t ? 0.2 * d / t : 0)); },
             }),
           ]).then(function (results) {

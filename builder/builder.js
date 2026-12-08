@@ -161,13 +161,13 @@
   }
 
   function uid(prefix) { return STORE.uid(prefix); }
-  function toast(msg) {
+  function toast(msg, ms) {
     const t = $("#bxToast");
     t.textContent = msg;
     t.hidden = false;
     t.classList.remove("is-entering"); void t.offsetWidth; t.classList.add("is-entering");
     clearTimeout(toast._timer);
-    toast._timer = setTimeout(function () { t.hidden = true; }, 2400);
+    toast._timer = setTimeout(function () { t.hidden = true; }, ms || 2400);
   }
 
   // ZIP export with a small progress bar (bottom-centre) so a long export
@@ -217,9 +217,12 @@
         if (cancelled) { const e = new Error("Export cancelled"); e.cancelled = true; throw e; }
         return window.HOLO_ZIP.downloadCompleteDemoZip(s, { onProgress: show, signal: ctl && ctl.signal });
       })
-      .then(function () {
+      .then(function (payload) {
         finish();
-        toast(doneMsg);
+        const nFail = payload && payload.bakeFailures ? payload.bakeFailures.length : 0;
+        toast(nFail
+          ? doneMsg + " — but " + nFail + " image" + (nFail === 1 ? "" : "s") + " could not be embedded and still point to temporary links that expire in about 7 days. Re-export to retry."
+          : doneMsg, nFail ? 9000 : undefined);
       }, function (e) {
         finish();
         if (cancelled || (e && (e.cancelled || e.name === "AbortError"))) toast("ZIP export cancelled.");
@@ -1500,6 +1503,11 @@
         name: handoff,
         title: "Connected Storefront preview",
         loading: "lazy",
+        // NOTE (danger-10): allow-same-origin is required — the storefront reads
+        // its config from the builder origin's localStorage/sessionStorage and
+        // keeps its cart/identity state there; an opaque-origin frame would throw
+        // on every storage access and break the preview. A real fix needs the
+        // storefront served from a separate origin plus a postMessage handoff.
         sandbox: "allow-scripts allow-same-origin allow-forms allow-popups",
         style: "width:100%;height:520px;border:0;border-radius:10px;background:#fff",
       }));
@@ -2027,9 +2035,10 @@
       // Re-stash so the token resolves to the photographed config.
       slice._previewToken = stashPreviewConfig(appId, config);
       onStatus("Generated " + appId, 1);
-    }).catch(function () {
+    }).catch(function (err) {
       // Photos are best-effort; keep the text config.
-      onStatus("Generated " + appId + " (text)", 1);
+      if (window.console) console.warn("[" + appId + "] photo phase failed:", (err && err.message) || err);
+      onStatus("Generated " + appId + " (text) — photos failed", 1);
     });
   }
 
@@ -4817,8 +4826,15 @@
     const token = appId + "-" + (app.state && app.state.id ? app.state.id : "local");
     const key = "holo-appconfig-" + token;
     const json = JSON.stringify(config);
-    try { window.localStorage.setItem(key, json); } catch (e) { /* quota */ }
-    try { window.sessionStorage.setItem(key, json); } catch (e) { /* quota */ }
+    let stored = false;
+    try { window.localStorage.setItem(key, json); stored = true; } catch (e) { /* quota */ }
+    try { window.sessionStorage.setItem(key, json); stored = true; } catch (e) { /* quota */ }
+    if (!stored) {
+      // Quota: the preview iframe would silently render the baked default
+      // brand. Tell the user instead of pretending the write succeeded.
+      if (window.console) console.warn("[preview] config too large for browser storage; preview may show the default storefront.");
+      try { if (typeof toast === "function") toast("Preview data is too large for browser storage — the preview may show the default storefront. Export the ZIP to see the full result.", 7000); } catch (_) {}
+    }
     return token;
   }
 
@@ -5077,9 +5093,15 @@
       slice._previewOnly = false;
     }
     slice._cancelled = false;
+    // Per-run controller: cancelAppGen aborts it (stops the Gemini/image
+    // batches) and every late callback below checks THIS run's signal, so a
+    // cancelled run can't write into a regenerate that started afterwards.
+    const runAbort = new AbortController();
+    slice._abort = runAbort;
     renderMain();
 
     function setProgress(frac, text) {
+      if (runAbort.signal.aborted) return;
       slice._progress = Math.max(0, Math.min(1, frac));
       if (text != null) slice._genStatus = text;
       const fill = document.getElementById("bx-appgen-fill-" + def.id);
@@ -5099,9 +5121,10 @@
     HOLO_APPFOUND.generate("retailCab", app.state, {
       onStatus: function (text, frac) { setProgress(frac || 0, text); },
       forceFresh: !!forceFresh,
+      signal: runAbort.signal,
     })
       .then(function (out) {
-        if (slice._cancelled) return;
+        if (runAbort.signal.aborted) return;
         const config = out && out.config;
         if (!config) {
           slice._genStatus = "Generation unavailable — showing stock defaults.";
@@ -5125,7 +5148,7 @@
         renderMain();
       })
       .catch(function (err) {
-        if (slice._cancelled) return;
+        if (runAbort.signal.aborted) return;
         slice._genStatus = "Generation failed: " + ((err && err.message) || err);
         stop();
         renderMain();

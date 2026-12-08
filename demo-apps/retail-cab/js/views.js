@@ -39,7 +39,7 @@
   }
 
   // ── Wishlist (sessionStorage) ──
-  var _wishlist = JSON.parse(sessionStorage.getItem('nto_wishlist') || '[]');
+  var _wishlist = HoloUtil.safeParse(HoloUtil.storageKey('nto_wishlist'), [], HoloUtil.isItemList);
 
   function isWishlisted(name) {
     return _wishlist.some(function(w) { return w.name === name; });
@@ -52,7 +52,7 @@
     } else {
       _wishlist.push({ name: name, image: image || '', price: price || '', addedAt: Date.now() });
     }
-    try { sessionStorage.setItem('nto_wishlist', JSON.stringify(_wishlist)); } catch(_) {}
+    try { sessionStorage.setItem(HoloUtil.storageKey('nto_wishlist'), JSON.stringify(_wishlist)); } catch(_) {}
     updateWishlistBadge();
     return idx === -1; // true = added, false = removed
   }
@@ -66,7 +66,7 @@
   }
 
   // ── Recently Viewed (sessionStorage) ──
-  var _recentlyViewed = JSON.parse(sessionStorage.getItem('nto_recently_viewed') || '[]');
+  var _recentlyViewed = HoloUtil.safeParse(HoloUtil.storageKey('nto_recently_viewed'), [], HoloUtil.isItemList);
   var MAX_RECENT = 12;
 
   function addRecentlyViewed(product) {
@@ -81,7 +81,7 @@
       family: product.family || ''
     });
     if (_recentlyViewed.length > MAX_RECENT) _recentlyViewed = _recentlyViewed.slice(0, MAX_RECENT);
-    try { sessionStorage.setItem('nto_recently_viewed', JSON.stringify(_recentlyViewed)); } catch(_) {}
+    try { sessionStorage.setItem(HoloUtil.storageKey('nto_recently_viewed'), JSON.stringify(_recentlyViewed)); } catch(_) {}
   }
 
   // ── Star ratings (deterministic from product name hash) ──
@@ -693,14 +693,14 @@
         window.WebCuration._addToCart(productData);
       } else {
         // Fallback: store directly with full data
-        var cart = JSON.parse(sessionStorage.getItem('nto_cart') || '[]');
+        var cart = HoloUtil.safeParse(HoloUtil.storageKey('nto_cart'), [], HoloUtil.isItemList);
         var existing = cart.find(function(c) { return c.name === name; });
         if (existing) {
           existing.quantity = (existing.quantity || 1) + 1;
         } else {
           cart.push({ name: name, image: image, price: numericPrice, category: category, family: family, quantity: 1, addedAt: Date.now() });
         }
-        sessionStorage.setItem('nto_cart', JSON.stringify(cart));
+        sessionStorage.setItem(HoloUtil.storageKey('nto_cart'), JSON.stringify(cart));
         var badge = document.querySelector('.cart-count');
         if (badge) {
           var count = 0; cart.forEach(function(c) { count += (c.quantity || 1); });
@@ -1264,7 +1264,7 @@
     // Wire clear button
     section.querySelector('#clear-recently-viewed').addEventListener('click', function() {
       _recentlyViewed = [];
-      try { sessionStorage.setItem('nto_recently_viewed', JSON.stringify([])); } catch(_) {}
+      try { sessionStorage.setItem(HoloUtil.storageKey('nto_recently_viewed'), JSON.stringify([])); } catch(_) {}
       section.remove();
     });
   }
@@ -1354,7 +1354,7 @@
   // ============================================================
   function renderCheckout(root) {
     var WC = window.WebCuration;
-    var cart = WC && WC._getCart ? WC._getCart() : JSON.parse(sessionStorage.getItem('nto_cart') || '[]');
+    var cart = WC && WC._getCart ? WC._getCart() : HoloUtil.safeParse(HoloUtil.storageKey('nto_cart'), [], HoloUtil.isItemList);
 
     // Pre-fill shipping from the demo persona (Rachel Morris, TX) so checkout
     // matches sign-in / profile. Fall back to sensible TX defaults.

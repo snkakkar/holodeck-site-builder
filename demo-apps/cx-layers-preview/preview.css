@@ -213,7 +213,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .cx-viewbtn:hover, .cx-viewbtn[aria-expanded="true"] { border-color: var(--hx-accent); }
 .cx-viewbtn:focus-visible, .cx-theme:focus-visible { outline: 2px solid var(--hx-accent); outline-offset: 2px; }
 .cx-caret { font-size: 10px; color: var(--hx-ink-3); }
-.cx-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: 320px; padding: 14px; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--hx-line-strong); border-radius: 12px; background: var(--hx-surface-solid); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
+.cx-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; width: min(320px, calc(100vw - 2rem)); padding: 14px; display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--hx-line-strong); border-radius: 12px; background: var(--hx-surface-solid); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
 .cx-pop[hidden] { display: none; }
 .cx-pop-row { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .cx-pop-row .cx-lab { margin: 0; }

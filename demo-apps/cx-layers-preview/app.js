@@ -28,6 +28,11 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  // The storefront the preview mirrors. With ?holo=<token> on this page the iframe loads the
+  // generated brand (brand-config.js reads the same token); without it, the baked storefront.
+  var holoToken = "";
+  try { holoToken = new URLSearchParams(window.location.search).get("holo") || ""; } catch (e) { /* no token */ }
+  function storefrontSrc() { return "../retail-cab/" + (holoToken ? "?holo=" + encodeURIComponent(holoToken) : ""); }
   function frame() { return $("#sf-frame"); }
   function win() { try { return frame().contentWindow; } catch (e) { return null; } }
 
@@ -97,6 +102,7 @@
     state.bannerPrefix = banner.prefix;
     var firstHref = links[0] ? links[0].getAttribute("href") : "/boots";
     var firstLabel = links[0] ? links[0].textContent.trim() : "Boots";
+    var domHero = function (sel) { var el = w.document.querySelector(".hero " + sel); return el ? el.textContent.trim() : ""; };
 
     store.createModelIfMissing();
     // Hero background actually painted by the storefront (CSS var wins over BrandConfig).
@@ -111,17 +117,28 @@
     store.seedPublished({ id: "hero-image", type: "ImageAsset", label: "Home hero image", fields: {
       name: "Home hero image", title: "Home hero image", alt: "Hero background", url: heroUrl, focalX: "50", focalY: "50" } });
     // Existing media library the banner image-picker chooses from (storefront lifestyle photography).
-    [["img-rodeo", "Rodeo style", "Rodeo-ready look with a trophy buckle", "rodeo-chic-1.jpg"],
-     ["img-denim", "Denim and boots", "Square-toe boots with dark denim", "denim-and-boots-1.jpg"],
-     ["img-ranch", "Ranch ready", "Felt hat and pearl snap at sunrise", "ranch-ready-1.jpg"],
-     ["img-festival", "Festival season", "Straw hat and fringe at a festival", "festival-ready-1.jpg"],
-     ["img-turquoise", "Turquoise and fringe", "Turquoise concho belt and fringe jacket", "turquoise-and-fringe-1.jpg"]].forEach(function (m) {
-      store.seedPublished({ id: m[0], type: "ImageAsset", label: m[1], fields: { name: m[1], title: m[1], alt: m[2], url: "../retail-cab/images/styled/" + m[3], focalX: "50", focalY: "50" } });
+    var mediaLib = [["img-rodeo", "Rodeo style", "Rodeo-ready look with a trophy buckle", "../retail-cab/images/styled/rodeo-chic-1.jpg"],
+     ["img-denim", "Denim and boots", "Square-toe boots with dark denim", "../retail-cab/images/styled/denim-and-boots-1.jpg"],
+     ["img-ranch", "Ranch ready", "Felt hat and pearl snap at sunrise", "../retail-cab/images/styled/ranch-ready-1.jpg"],
+     ["img-festival", "Festival season", "Straw hat and fringe at a festival", "../retail-cab/images/styled/festival-ready-1.jpg"],
+     ["img-turquoise", "Turquoise and fringe", "Turquoise concho belt and fringe jacket", "../retail-cab/images/styled/turquoise-and-fringe-1.jpg"]];
+    if (holoToken) {   // generated brand: one lifestyle photo per trend from its own styledPosts
+      var seen = {}, gen = [];
+      (bc.styledPosts || []).forEach(function (sp, i) {
+        if (!sp || !sp.image || seen[sp.trendId || sp.id]) return;
+        seen[sp.trendId || sp.id] = 1;
+        var tr = (bc.trends || []).filter(function (t) { return t.id === sp.trendId; })[0];
+        gen.push(["img-style-" + i, (tr && tr.label) || sp.handle || "Lifestyle photo", sp.caption || "", sp.image]);
+      });
+      mediaLib = gen.slice(0, 5);
+    }
+    mediaLib.forEach(function (m) {
+      store.seedPublished({ id: m[0], type: "ImageAsset", label: m[1], fields: { name: m[1], title: m[1], alt: m[2], url: m[3], focalX: "50", focalY: "50" } });
     });
     store.seedPublished({ id: "hero", type: "HeroBanner", label: "Home hero banner", fields: {
       name: "Home hero",
-      heading: copy.heroTitle || "The West, Worn Well",
-      body: copy.heroSub || "Discover the new arrivals — boots, hats, and denim built for the long haul.",
+      heading: copy.heroTitle || domHero(".hero-title") || "The West, Worn Well",
+      body: copy.heroSub || domHero(".hero-subtitle") || "Discover the new arrivals — boots, hats, and denim built for the long haul.",
       ctaLabel: copy.heroCta || ("Shop " + firstLabel),
       ctaUrl: firstHref,
       secondaryCtaLabel: heroBtns[1] ? heroBtns[1].textContent.trim() : "",
@@ -152,7 +169,7 @@
       brand: brand, primaryColor: "", tone: "Aspirational, lifestyle-led" } });
 
     state.report = F.build(brand);
-    $("#cx-brandname").textContent = brand + " (built-in default storefront)";
+    $("#cx-brandname").textContent = brand + (holoToken ? " (generated storefront)" : " (built-in default storefront)");
   }
 
   // ── push resolved content into the storefront ──
@@ -552,14 +569,20 @@
     });
   }
   // Called once from index.html after every module has registered.
+  window.CX.storefrontSrc = storefrontSrc;
   window.CX.boot = function () {
+    frame().src = storefrontSrc();
     refresh();
     Promise.all([
-      fetch("../retail-cab/js/products.json").then(function (r) { return r.json(); }).catch(function () { return []; }),
+      // Baked catalog only seeds the baked storefront; a generated one hands its catalog over below.
+      holoToken ? Promise.resolve([]) : fetch("../retail-cab/js/products.json").then(function (r) { return r.json(); }).catch(function () { return []; }),
       waitForStorefront(),
     ]).then(function (res) {
-      state.products = res[0] || [];
-      return Promise.resolve(res[1].__HOLO_BRAND_READY).then(function () { return res[1]; });
+      return Promise.resolve(res[1].__HOLO_BRAND_READY).then(function () {
+        var gen = res[1].__HOLO_PREVIEW_PRODUCTS;
+        state.products = Array.isArray(gen) && gen.length ? gen.slice() : (res[0] || []);
+        return res[1];
+      });
     }).then(function (w) {
       seed(w); state.ready = true; refresh();
       if (state.pendingEdit) { state.pendingEdit = false; renderRibbon(); if (window.CX.openEditor) window.CX.openEditor(state.editTarget, "storefront"); }

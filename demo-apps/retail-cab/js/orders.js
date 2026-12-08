@@ -16,8 +16,8 @@
    ────────────────────────────────────────────────────────────────────────── */
 (function () {
   var STORE = window.sessionStorage;
-  var STATE_KEY = 'nto_order_state';       // per-order mutation flags
-  var REDEEMED_KEY = 'nto_reward_redeemed'; // redeemed loyalty reward id
+  var STATE_KEY = HoloUtil.storageKey('nto_order_state');       // per-order mutation flags
+  var REDEEMED_KEY = HoloUtil.storageKey('nto_reward_redeemed'); // redeemed loyalty reward id
 
   // ── Brand-driven identity helpers ─────────────────────────────────────────
   // Order history is a DEMO fixture (no backend), but its product items, store,
@@ -153,15 +153,23 @@
       return true;
     }
     if (window.SiteSearch && window.SiteSearch.loadProducts) {
-      window.SiteSearch.loadProducts().then(seedOrders).catch(function () {});
+      window.SiteSearch.loadProducts().then(seedOrders).catch(function (err) {
+        if (window.console) console.error('[orders] catalog load failed; orders will be empty:', err);
+      });
       return true;
     }
     return false;
   }
-  (function pollSeed() {
+  // Bounded (~30s): if search-engine.js never loads, stop polling and say so
+  // instead of spinning for the life of the page.
+  (function pollSeed(attempt) {
     if (trySeed()) return;
-    setTimeout(pollSeed, 150);
-  })();
+    if (attempt >= 200) {
+      if (window.console) console.error('[orders] gave up waiting for window.SiteSearch; orders will be empty.');
+      return;
+    }
+    setTimeout(function () { pollSeed(attempt + 1); }, 150);
+  })(0);
 
   // ── Loyalty ────────────────────────────────────────────────────────────────
   // tier mirrors BrandConfig.persona.profile.loyaltyTier; balance is mocked (no
@@ -209,7 +217,7 @@
       id = window.WebCuration.getUserIdentity();
     }
     if (!id) {
-      try { id = JSON.parse(STORE.getItem('nto_user_identity') || 'null'); } catch (_) {}
+      try { id = HoloUtil.safeParse(HoloUtil.storageKey('nto_user_identity'), null); } catch (_) {}
     }
     return !!(id && (id.firstName || id.email));
   }

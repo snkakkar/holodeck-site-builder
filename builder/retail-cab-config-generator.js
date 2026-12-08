@@ -848,9 +848,12 @@
   }
 
   // Serialize BrandConfig to a self-contained brand-config.js (full-file
-  // replacement — no money-split tail). Includes the ?holo preview override so
-  // preview and export share ONE file. Trends carry `filterSpec` (declarative);
-  // the override + a small compile step turn them into live predicates.
+  // replacement — no money-split tail). This emitted file carries NO ?holo
+  // preview handling: the preview reads the stashed payload through the
+  // template's own js/brand-config.js (readPreviewPayload / compileTrendFilters),
+  // so keep the base-path IIFE, trend compile and RACHEL alias below in sync
+  // with that file by hand. Trends carry `filterSpec` (declarative); a small
+  // compile step turns them into live predicates.
   function toBrandConfigJs(brandConfig, header) {
     // header carries the brand name (Gemini-sourced); strip "*/" so it can't
     // close this comment early and inject executable JS into the emitted file.
@@ -884,7 +887,7 @@
       "  if (BrandConfig.persona && BrandConfig.persona.identity) BrandConfig.persona.RACHEL = BrandConfig.persona.identity;\n" +
       "  (BrandConfig.trends || []).forEach(function (tr) {\n" +
       "    if (typeof tr.filter === 'function') return;\n" +
-      "    var spec = tr.filterSpec || {};\n" +
+      "    var spec = tr.filterSpec || tr.filter || {};\n" +
       "    var fams = (spec.families || []).map(function (s) { return String(s).toLowerCase(); });\n" +
       "    var cats = (spec.categories || []).map(function (s) { return String(s).toLowerCase(); });\n" +
       "    var kws  = (spec.keywords || []).map(function (s) { return String(s).toLowerCase(); });\n" +
