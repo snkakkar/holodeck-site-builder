@@ -1560,6 +1560,10 @@ a { color: inherit; }
 /* ========================================
    Loading animation for curation
    ======================================== */
+@keyframes imgShimmerSweep {
+  0% { transform: translateX(-33.333%); }
+  100% { transform: translateX(33.333%); }
+}
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
@@ -1976,16 +1980,17 @@ a { color: inherit; }
 .img-shimmer::before {
   content: '';
   position: absolute;
-  inset: 0;
+  top: 0; bottom: 0; left: -100%; right: -100%; /* 3x wide, swept via transform (compositor-only: no per-frame style recalc) */
   background: linear-gradient(90deg, #f0f0f0 25%, #e8e8e8 37%, #f0f0f0 63%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  animation: imgShimmerSweep 1.4s ease-in-out infinite;
+  will-change: transform;
   z-index: 1;
   transition: opacity 0.3s;
 }
 .img-shimmer.img-loaded::before {
   opacity: 0;
   pointer-events: none;
+  animation: none; /* stop the infinite shimmer once loaded: avoids ~60 idle style recalcs/s */
 }
 
 /* — Image Error Fallback — */
@@ -2601,6 +2606,9 @@ a { color: inherit; }
     transform: translateY(0);
   }
 }
+
+/* Reserve space before the first route renders so the footer does not jump (CLS). */
+#app-root:empty { min-height: 100vh; }
 
 #app-root.route-enter {
   animation: fadeSlideUp 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;

@@ -154,7 +154,7 @@
     var proxiedImage = proxyImg(p.image);
     var imgHtml = hasImage
       ? '<div class="img-shimmer">' +
-          '<img src="' + escapeHtml(proxiedImage) + '" alt="' + escapeHtml(p.name) + '" loading="lazy" ' +
+          '<img src="' + escapeHtml(proxiedImage) + '" alt="' + escapeHtml(p.name) + '" loading="lazy" decoding="async" ' +
             'data-retry="0" ' +
             'onload="this.parentElement.classList.add(\'img-loaded\')" ' +
             'onerror="var r=parseInt(this.dataset.retry||0);if(r<2){this.dataset.retry=r+1;' +
@@ -321,7 +321,7 @@
         '<div class="styled-post-media">' +
           '<div class="img-shimmer">' +
             '<img src="' + escapeHtml(post.image) + '" alt="' + escapeHtml(post.caption || 'Styled look') + '" ' +
-              'loading="lazy" onload="this.parentElement.classList.add(\'img-loaded\')" ' +
+              'loading="lazy" decoding="async" onload="this.parentElement.classList.add(\'img-loaded\')" ' +
               'onerror="var c=this.closest(\'.styled-post\'); if(c) c.style.display=\'none\'">' +
           '</div>' +
           dots +
@@ -531,7 +531,7 @@
       '</div>';
 
     var imageHtml = image
-      ? '<img class="quickview-img" src="' + escapeHtml(image) + '" alt="' + escapeHtml(name) + '" loading="lazy">'
+      ? '<img class="quickview-img" src="' + escapeHtml(image) + '" alt="' + escapeHtml(name) + '" loading="lazy" decoding="async">'
       : '<div class="img-fallback" style="display:flex;width:100%;min-height:25rem">' +
           '<span class="img-fallback-icon" style="font-size:4rem">' + categoryIcon(category) + '</span>' +
           '<span class="img-fallback-letter" style="font-size:3rem">' + escapeHtml(productInitial(name)) + '</span>' +
@@ -835,7 +835,7 @@
     // Real photo layered over the glyph fallback: on load it covers the glyph;
     // on error (after 2 retries) it hides itself and the glyph shows through.
     var imgHtml = proxied
-      ? '<img class="look-tile-img" src="' + escapeHtml(proxied) + '" alt="' + escapeHtml(p.name) + '" loading="lazy" ' +
+      ? '<img class="look-tile-img" src="' + escapeHtml(proxied) + '" alt="' + escapeHtml(p.name) + '" loading="lazy" decoding="async" ' +
           'data-retry="0" ' +
           'onerror="var r=parseInt(this.dataset.retry||0);if(r<2){this.dataset.retry=r+1;' +
             'var img=this,s=img.src.split(\'&_r=\')[0];' +
@@ -1158,7 +1158,7 @@
         'data-family="' + escapeHtml(item.family || '') + '" ' +
         'data-brand="' + escapeHtml(BRAND_NAME) + '" data-description="">' +
         (imgSrc
-          ? '<img class="recently-viewed-card-img" src="' + escapeHtml(imgSrc) + '" alt="' + escapeHtml(item.name) + '" loading="lazy">'
+          ? '<img class="recently-viewed-card-img" src="' + escapeHtml(imgSrc) + '" alt="' + escapeHtml(item.name) + '" loading="lazy" decoding="async">'
           : '<div class="recently-viewed-card-img" style="display:flex;align-items:center;justify-content:center;background:#f0f0f0">' +
               '<span style="font-size:2rem">' + categoryIcon(item.category) + '</span>' +
             '</div>') +
@@ -1335,7 +1335,7 @@
         var qty = item.quantity || 1;
         html += '<div class="checkout-sidebar-item">' +
           '<div class="checkout-sidebar-item-img">' +
-            (item.image ? '<img src="' + esc(item.image) + '" alt="" loading="lazy">' : '') +
+            (item.image ? '<img src="' + esc(item.image) + '" alt="" loading="lazy" decoding="async">' : '') +
           '</div>' +
           '<div style="flex:1;min-width:0">' +
             '<div class="checkout-sidebar-item-name">' + esc(item.name) + '</div>' +
@@ -1684,7 +1684,7 @@
         var priceNum = parseFloat(item.price) || 0;
         var qty = item.quantity || 1;
         itemsHtml += '<div class="checkout-conf-item">' +
-          (item.image ? '<img src="' + esc(item.image) + '" alt="" loading="lazy">' : '<span style="font-size:1.5rem">📦</span>') +
+          (item.image ? '<img src="' + esc(item.image) + '" alt="" loading="lazy" decoding="async">' : '<span style="font-size:1.5rem">📦</span>') +
           '<span class="checkout-conf-item-name">' + esc(item.name) + (qty > 1 ? ' ×' + qty : '') + '</span>' +
           '<span class="checkout-conf-item-price">$' + (priceNum * qty).toFixed(2) + '</span>' +
         '</div>';

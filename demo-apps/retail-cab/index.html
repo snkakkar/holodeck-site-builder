@@ -251,7 +251,10 @@
         for (var i = 0; i < hosts.length; i++) {
           if (url.indexOf(hosts[i]) !== -1) return '/api/scrape/img-proxy?url=' + encodeURIComponent(url);
         }
-        return url;
+        // Cloudinary-style un-transformed delivery URL (/image/upload/v<ver>/...):
+        // request a sized, auto-format/quality variant (same params the hero uses).
+        // Anything else (already transformed, other CDNs) is left untouched.
+        return url.replace(/^(https?:\/\/[^\/]+\/image\/upload\/)(?=v\d+\/)/, '$1f_auto,q_auto,w_800/');
       }
       // Second, DISTINCT signal (do not merge with isGeneratedBrand): true when the
       // config carries navCategories/trends. The baked Cavender's config defines

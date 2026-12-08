@@ -384,7 +384,7 @@
 
     const imageHtml = product.ImageURL
       ? '<div class="img-shimmer">' +
-          '<img src="' + escapeHtml(proxiedImage) + '" alt="' + escapeHtml(product.ProductName || '') + '" loading="lazy" ' +
+          '<img src="' + escapeHtml(proxiedImage) + '" alt="' + escapeHtml(product.ProductName || '') + '" loading="lazy" decoding="async" ' +
             'data-retry="0" ' +
             'onload="this.parentElement.classList.add(\'img-loaded\')" ' +
             'onerror="var r=parseInt(this.dataset.retry||0);if(r<2){this.dataset.retry=r+1;' +
@@ -551,7 +551,7 @@
       var price = getProductPrice(p.ProductName);
 
       var imgHtml = p.ImageURL
-        ? '<img src="' + escapeHtml(proxyImg(p.ImageURL)) + '" alt="' + escapeHtml(p.ProductName || '') + '" loading="lazy">'
+        ? '<img src="' + escapeHtml(proxyImg(p.ImageURL)) + '" alt="' + escapeHtml(p.ProductName || '') + '" loading="lazy" decoding="async">'
         : '<div class="img-fallback" style="display:flex;min-height:12.5rem">' +
             '<span class="img-fallback-icon">' + catIcon + '</span>' +
             '<span class="img-fallback-letter">' + escapeHtml(initial) + '</span>' +
@@ -716,7 +716,7 @@
         var bCard = document.createElement('div');
         bCard.className = 'curation-bundle-item';
         var bImgHtml = item.ImageURL
-          ? '<img src="' + escapeHtml(proxyImg(item.ImageURL)) + '" alt="' + escapeHtml(item.ProductName || '') + '" loading="lazy">'
+          ? '<img src="' + escapeHtml(proxyImg(item.ImageURL)) + '" alt="' + escapeHtml(item.ProductName || '') + '" loading="lazy" decoding="async">'
           : '<div class="img-fallback" style="display:flex;width:6.25rem;height:6.25rem;border-radius:8px"><span class="img-fallback-icon">' + curationCategoryIcon(item.ProductCategory) + '</span></div>';
         bCard.innerHTML = bImgHtml + '<p class="curation-bundle-name">' + escapeHtml(item.ProductName || '') + '</p>';
 
@@ -894,7 +894,7 @@
       var proxied = proxyImg(item.ImageURL);
       var img = item.ImageURL
         ? '<div class="img-shimmer">' +
-            '<img src="' + escapeHtml(proxied) + '" alt="' + escapeHtml(name) + '" loading="lazy" ' +
+            '<img src="' + escapeHtml(proxied) + '" alt="' + escapeHtml(name) + '" loading="lazy" decoding="async" ' +
               'data-retry="0" ' +
               'onload="this.parentElement.classList.add(\'img-loaded\')" ' +
               'onerror="var r=parseInt(this.dataset.retry||0);if(r<2){this.dataset.retry=r+1;' +

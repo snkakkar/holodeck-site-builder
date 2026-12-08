@@ -267,7 +267,7 @@
         '</button>';
       } else if (s.type === 'product') {
         html += '<button class="search-suggestion-item search-suggestion-product" data-query="' + escapeHtml(s.text) + '">' +
-          (s.image ? '<img class="search-suggestion-thumb" src="' + escapeHtml(proxyImg(s.image)) + '" alt="" loading="lazy">' :
+          (s.image ? '<img class="search-suggestion-thumb" src="' + escapeHtml(proxyImg(s.image)) + '" alt="" loading="lazy" decoding="async">' :
             '<span class="search-suggestion-icon">💎</span>') +
           '<span class="search-suggestion-text">' + highlightMatch(s.text, value) + '</span>' +
           (s.price ? '<span class="search-suggestion-price">$' + escapeHtml(s.price) + '</span>' : '') +
@@ -497,7 +497,7 @@
 
     var imgHtml = hasImage
       ? '<div class="img-shimmer">' +
-          '<img src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(p.name) + '" loading="lazy" ' +
+          '<img src="' + escapeHtml(imgUrl) + '" alt="' + escapeHtml(p.name) + '" loading="lazy" decoding="async" ' +
             'data-retry="0" ' +
             'onload="this.parentElement.classList.add(\'img-loaded\')" ' +
             'onerror="var r=parseInt(this.dataset.retry||0);if(r<2){this.dataset.retry=r+1;' +
