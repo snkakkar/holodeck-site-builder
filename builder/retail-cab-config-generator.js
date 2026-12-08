@@ -434,6 +434,50 @@
     });
   }
 
+  // The "What's trending" rail and the contextual search both read trends[];
+  // validateTrends can drop Gemini's trends down to 1, which leaves search with
+  // a single pre-populated result. Top up to `min` with trends derived from the
+  // real catalog (category, then family, then price tier), each matching >=1
+  // product by construction. Never invents vocabulary the catalog lacks.
+  function ensureMinTrends(trends, products, min, repairs) {
+    repairs = repairs || [];
+    min = min || 3;
+    const out = trends.slice();
+    if (out.length >= min) return out;
+    const usedIds = {}, usedLabels = {}, covered = {};
+    out.forEach(function (t) {
+      usedIds[t.id] = true; usedLabels[String(t.label).toLowerCase()] = true;
+      ((t.filterSpec && t.filterSpec.categories) || []).forEach(function (c) { covered["c:" + String(c).toLowerCase()] = true; });
+      ((t.filterSpec && t.filterSpec.families) || []).forEach(function (f) { covered["f:" + String(f).toLowerCase()] = true; });
+    });
+    function byField(field, key, specKey) {
+      const counts = {};
+      products.forEach(function (p) { const v = p[field]; if (v) counts[v] = (counts[v] || 0) + 1; });
+      return Object.keys(counts)
+        .sort(function (a, b) { return counts[b] - counts[a] || (a < b ? -1 : 1); })
+        .map(function (v) {
+          const spec = { families: [], categories: [], keywords: [], priceTier: "" };
+          spec[specKey] = [v];
+          return { key: key + ":" + v.toLowerCase(), label: v, spec: spec };
+        });
+    }
+    const tierPool = TIERS.filter(function (t) { return products.some(function (p) { return p.priceTier === t; }); })
+      .map(function (t) { return { key: "t:" + t, label: t.charAt(0).toUpperCase() + t.slice(1) + " picks", spec: { families: [], categories: [], keywords: [], priceTier: t } }; });
+    const pool = byField("category", "c", "categories").concat(byField("family", "f", "families"), tierPool);
+    for (let i = 0; i < pool.length && out.length < min; i++) {
+      const c = pool[i];
+      if (covered[c.key] || usedLabels[c.label.toLowerCase()]) continue;
+      const n = trendMatchCount(c.spec, products);
+      if (n === 0) continue;
+      let id = slug(c.label) || ("trend-" + out.length);
+      while (usedIds[id]) id += "-x";
+      usedIds[id] = true; usedLabels[c.label.toLowerCase()] = true; covered[c.key] = true;
+      out.push({ id: id, label: c.label, tag: n + (n === 1 ? " style" : " styles"), icon: "✨", filterSpec: c.spec });
+      repairs.push("Only " + trends.length + ' valid trend(s) — added "' + c.label + '" from the catalog to reach ' + min + ".");
+    }
+    return out;
+  }
+
   // Stores for the BOPIS picker, derived from the persona's own city (no
   // invented metros). Names mirror views.js nearbyStores()'s generic fallback.
   function buildStores(location) {
@@ -732,7 +776,7 @@
           },
         };
       });
-    const trends = validateTrends(trendsRaw, products, autoRepairs);
+    const trends = ensureMinTrends(validateTrends(trendsRaw, products, autoRepairs), products, 3, autoRepairs);
 
     // ── Styled posts (productNames must match a product name; drop stragglers) ──
     const nameSet = {};
@@ -1095,6 +1139,7 @@
     validators: {
       validateInterests: validateInterests,
       validateTrends: validateTrends,
+      ensureMinTrends: ensureMinTrends,
       validateFavoriteCategories: validateFavoriteCategories,
       trendMatches: trendMatches,
       buildStores: buildStores,

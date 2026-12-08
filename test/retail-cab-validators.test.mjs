@@ -92,7 +92,10 @@ test("buildStorefrontConfig emits contract-valid persona, trends, stores and no 
   eq(out.persona.interests.stones, ["mesh"]);
   assert.equal(out.persona.profile.location, "");
   assert.equal(out.brandConfig.stores, undefined);
-  eq(out.trends.map((t) => t.label), ["Runs"]);
+  // Gemini's one valid trend is kept first, then topped up to 3 from the catalog.
+  assert.equal(out.trends[0].label, "Runs");
+  assert.equal(out.trends.length, 3);
+  out.trends.forEach((t) => assert.ok(PRODUCTS.some((p) => V.trendMatches(t.filterSpec, p)), t.label));
   assert.equal(out.brandConfig.copy.heroImage, "");
   const fam = out.offers.find((o) => o.type === "family-percent");
   assert.equal(fam.family, "Shoes");
@@ -100,4 +103,20 @@ test("buildStorefrontConfig emits contract-valid persona, trends, stores and no 
   assert.ok(out.autoRepairs.some((r) => r.includes("zzz-nope")));
   found.persona.profile.location = "Denver, CO";
   assert.ok(GEN.buildStorefrontConfig(found, {}, {}, null, {}, {}, {}).brandConfig.stores.directory.denver);
+});
+
+test("ensureMinTrends tops up to 3 catalog-derived trends that each match a product", () => {
+  const repairs = [];
+  const one = [{ id: "a", label: "Running", tag: "", icon: "x", filterSpec: { families: ["Shoes"], categories: ["Running"], keywords: [], priceTier: "" } }];
+  const out = V.ensureMinTrends(one, PRODUCTS, 3, repairs);
+  assert.equal(out.length, 3);
+  assert.equal(new Set(out.map((t) => t.id)).size, 3);
+  out.forEach((t) => assert.ok(PRODUCTS.some((p) => V.trendMatches(t.filterSpec, p)), t.label));
+  assert.ok(repairs.length >= 2);
+});
+
+test("ensureMinTrends leaves 3+ trends untouched and only adds trends that match", () => {
+  const three = ["a", "b", "c"].map((id) => ({ id, label: id, filterSpec: { families: ["Shoes"], categories: [], keywords: [], priceTier: "" } }));
+  assert.equal(V.ensureMinTrends(three, PRODUCTS, 3, []).length, 3);
+  V.ensureMinTrends([], [PRODUCTS[0]], 3, []).forEach((t) => assert.ok(V.trendMatches(t.filterSpec, PRODUCTS[0])));
 });
