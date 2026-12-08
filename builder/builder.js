@@ -493,6 +493,20 @@
         changed = true;
       }
     });
+    // CX layers (content / aeo): an interrupted build must not leave a layer
+    // stuck "generating". Keeps any data it already had.
+    const lay = state.cxLayers && typeof state.cxLayers === "object" ? state.cxLayers : null;
+    if (lay) {
+      ["content", "aeo"].forEach(function (k) {
+        const r = lay[k];
+        if (!r || typeof r !== "object" || !r._generating) return;
+        r._generating = false;
+        r._progress = 0;
+        r._genStatus = "";
+        if (!r.data) { r.status = "idle"; r._failed = true; r._reason = "Build was interrupted"; }
+        changed = true;
+      });
+    }
     const sim = state.simple;
     if (sim && typeof sim === "object" && sim.panel === "generate") {
       // Finished builds route to "done" (same test the Build chip uses: the
@@ -1381,13 +1395,28 @@
     { label: "Build the experiences", from: 0.25 },
     { label: "Assemble the deck", from: 0.96 },
   ];
-  function simpleStageIndex(frac) {
+  // Stage list for this build: the CX-layers stage appears only when a layer
+  // was requested, starting where the layer tasks begin in runSimpleGeneration's
+  // task-count progress (apps + help agent finish first).
+  function simpleStages(sim) {
+    const want = cxWantedLayers(sim);
+    if (!want.length) return SIMPLE_STAGES;
+    const apps = (sim.selected || []).filter(function (id) { const e = simpleExpById(id); return e && e.kind === "app"; }).length;
+    const help = (sim.selected || []).indexOf("helpAgent") !== -1 ? 1 : 0;
+    const pre = apps * 2 + help;
+    const from = 0.25 + 0.68 * (pre / (pre + want.length)) - 0.001;
+    const out = SIMPLE_STAGES.slice(0, 2);
+    out.push({ label: "Add the CX layers", from: from });
+    out.push(SIMPLE_STAGES[2]);
+    return out;
+  }
+  function simpleStageIndex(frac, stages) {
     let idx = 0;
-    SIMPLE_STAGES.forEach(function (st, i) { if ((frac || 0) >= st.from) idx = i; });
+    (stages || SIMPLE_STAGES).forEach(function (st, i) { if ((frac || 0) >= st.from) idx = i; });
     return idx;
   }
   function paintSimpleStages(list, frac, finished) {
-    const cur = simpleStageIndex(frac);
+    const cur = simpleStageIndex(frac, simpleStages(simpleState()));
     Array.prototype.forEach.call(list.children, function (li, i) {
       const done = finished || i < cur;
       li.className = "bx-simple-stage" + (done ? " is-done" : i === cur ? " is-active" : "");
@@ -1406,7 +1435,7 @@
     pb.set(sim._progress || 0, sim._status || "Starting…");
     pb.node.id = "bxSimpleProgress";
     body.appendChild(pb.node);
-    const stageList = el("ol", { class: "bx-simple-stages", id: "bxSimpleStages" }, SIMPLE_STAGES.map(function (st) {
+    const stageList = el("ol", { class: "bx-simple-stages", id: "bxSimpleStages" }, simpleStages(sim).map(function (st) {
       return el("li", {}, [el("span", { class: "bx-simple-stage-dot", text: "○" }), el("span", { text: " " + st.label })]);
     }));
     paintSimpleStages(stageList, sim._progress || 0, false);
@@ -1546,7 +1575,13 @@
         fsBtn,
       ]));
       pWrap.appendChild(pFrame);
+      // CX layer tab strip sits between the action bar / tour toggle and the
+      // preview; the storefront wrapper (and its iframe) only ever gets hidden.
+      mountCxLayers(body, sim, cabSlice, pWrap);
       body.appendChild(pWrap);
+      if (pWrap._cxPane) body.appendChild(pWrap._cxPane);
+    } else {
+      mountCxLayers(body, sim, cabSlice, null);
     }
     const exportAppIds = (window.HOLO_ZIP && window.HOLO_ZIP.enabledAppIds)
       ? window.HOLO_ZIP.enabledAppIds(s) : [];
@@ -1554,6 +1589,247 @@
       el("summary", { text: "How to run your download" }),
       runSteps(exportAppIds.length ? "index.html" : "demo/index.html"),
     ]));
+  }
+
+  // ─── CX layers (Contentful + Slack, Palmata AEO report) ───────────
+  // Add-ons of retailCab, NOT experiences. Records live in state.cxLayers.<id>
+  // (shape: demo-apps/cx-layers-preview/LAYER_CONTRACT.md section 1.2) and ride
+  // the normal state blob, so persistence needs no schema change.
+  //
+  // Done-panel approach (the simplest that works): the existing storefront
+  // iframe is never touched; the layer tabs show ONE extra same-origin iframe
+  // of the standalone cx-layers-preview page (?holo=<token>&layers=...). It
+  // loads the storefront from the same holo-appconfig-<token> payload and
+  // reads layer data from the SEPARATE key holo-cxlayers-<token>
+  // (stashCxLayers). The builder tab strip drives its own CX.go(tab); its
+  // internal tab nav is hidden. The layers iframe is created lazily on the
+  // first layer tab and rebuilt only when the SET of built layers changes;
+  // a same-set rebuild just calls CX.setLayers (idempotent, no new listeners).
+  const CX_LAYER_DEFS = [
+    { id: "content", q: "cxContent", global: "HOLO_CX_CONTENT", short: "content", label: "Contentful + Slack",
+      add: "Add Contentful layer", tabs: [{ id: "contentful", label: "Content" }, { id: "slack", label: "Slack" }] },
+    { id: "aeo", q: "cxAeo", global: "HOLO_CX_AEO", short: "AEO report", label: "Palmata AEO report",
+      add: "Add AEO report", tabs: [{ id: "palmata", label: "AEO report" }] },
+  ];
+  function cxLayerPresent(r) {
+    return !!(r && typeof r === "object" && r.data && typeof r.data === "object" && (r.status === "ready" || r.status === "fallback"));
+  }
+  // Layers the user asked for (retailCab selected AND answer "yes").
+  function cxWantedLayers(sim, selectedIds) {
+    const ids = selectedIds || (sim && sim.selected) || [];
+    if (ids.indexOf("retailCab") === -1) return [];
+    const g = (sim && sim.answers && sim.answers.general) || {};
+    return CX_LAYER_DEFS.filter(function (d) { return g[d.q] === "yes"; });
+  }
+  function stashCxLayers(token, layers) {
+    try { window.localStorage.setItem("holo-cxlayers-" + token, JSON.stringify(layers)); return true; }
+    catch (e) { if (window.console) console.warn("[cx] layer data too large for browser storage; layer tabs may show no data."); return false; }
+  }
+  let cxPaint = null;      // repaint hook of the currently mounted Done panel
+  let cxActiveTab = "storefront";
+
+  // Build (or rebuild) one layer. Never rejects. Atomic: the generated record
+  // replaces state.cxLayers[id] only on success; a failed REBUILD keeps the old
+  // data and just records the reason. Re-entrant calls while one is running
+  // return the in-flight promise, so double-clicks cannot stack builds.
+  const cxInflight = {};
+  function buildCxLayer(def, opts) {
+    opts = opts || {};
+    const s = app.state;
+    if (cxInflight[def.id] && cxInflight[def.id].state === s) return cxInflight[def.id].p;
+    s.cxLayers = s.cxLayers && typeof s.cxLayers === "object" ? s.cxLayers : {};
+    const rec = s.cxLayers[def.id] = (s.cxLayers[def.id] && typeof s.cxLayers[def.id] === "object")
+      ? s.cxLayers[def.id]
+      : { status: "idle", _failed: false, _reason: "", _generating: false, _progress: 0, _genStatus: "", data: null };
+    const gen = window[def.global];
+    function repaint() { if (cxPaint) { try { cxPaint(); } catch (_) {} } }
+    function fail(reason) {
+      rec._generating = false; rec._progress = 0; rec._genStatus = "";
+      rec._reason = reason;
+      if (!cxLayerPresent(rec)) { rec._failed = true; rec.status = "failed"; }
+      commit(); repaint();
+    }
+    if (!gen || typeof gen.generate !== "function") { fail("The " + def.short + " generator didn't load. Reload the page."); return Promise.resolve(rec); }
+    rec._generating = true; rec._failed = false; rec._progress = 0.05; rec._genStatus = "Starting…";
+    commit(); repaint();
+    const p = Promise.resolve().then(function () {
+      return gen.generate(s, {
+        forceFresh: !!opts.forceFresh,
+        signal: opts.signal,
+        onStatus: function (msg, frac) {
+          rec._genStatus = typeof msg === "string" ? msg : rec._genStatus;
+          if (typeof frac === "number") rec._progress = frac;
+          repaint();
+        },
+      });
+    }).then(function (out) {
+      if (out && out.data && (out.status === "ready" || out.status === "fallback")) {
+        out._generating = false; out._progress = 0; out._genStatus = "";
+        s.cxLayers[def.id] = out;       // atomic swap
+        commit(); repaint();
+      } else {
+        fail((out && out._reason) || "The " + def.short + " layer couldn't be built.");
+      }
+      return s.cxLayers[def.id];
+    }).catch(function (err) {
+      fail("The " + def.short + " layer hit a problem: " + ((err && err.message) || err));
+      return s.cxLayers[def.id];
+    }).then(function (r) { delete cxInflight[def.id]; return r; });
+    cxInflight[def.id] = { state: s, p: p };
+    return p;
+  }
+
+  function cxStale(def, rec, s) {
+    try {
+      const gen = window[def.global];
+      if (!gen || typeof gen.contextFrom !== "function" || !rec || !rec.sourceSig) return false;
+      const sig = gen.contextFrom(s, {}).sourceSig;
+      return !!sig && sig !== rec.sourceSig;
+    } catch (_) { return false; }
+  }
+
+  // Mounts the tab strip + layer actions between the action bar and the
+  // preview. `pWrap` is the storefront preview wrapper (null when there is no
+  // preview yet). Repaints in place; never re-renders the Done panel.
+  function mountCxLayers(body, sim, cabSlice, pWrap) {
+    if (!sim.selected || sim.selected.indexOf("retailCab") === -1) return;
+    const s = app.state;
+    const hasConfig = !!(cabSlice && cabSlice.config && cabSlice.config.brandConfig);
+    if (!hasConfig) return;
+    const host = el("div", { class: "bx-cx-host" });
+    body.appendChild(host);
+    let layersFrame = null;
+    let frameKey = "";
+    const cxPane = el("div", { class: "bx-preview-wrap bx-mt-12 bx-cx-pane", hidden: "hidden" });
+    if (pWrap) pWrap._cxPane = cxPane;
+
+    function builtTabs() {
+      const out = [{ id: "storefront", label: "Storefront" }];
+      CX_LAYER_DEFS.forEach(function (d) {
+        if (cxLayerPresent((s.cxLayers || {})[d.id])) d.tabs.forEach(function (t) { out.push(t); });
+      });
+      return out;
+    }
+    function presentSet() {
+      return CX_LAYER_DEFS.filter(function (d) { return cxLayerPresent((s.cxLayers || {})[d.id]); });
+    }
+    function layerPayload() {
+      const l = s.cxLayers || {};
+      return {
+        content: cxLayerPresent(l.content) ? l.content.data : null,
+        aeo: cxLayerPresent(l.aeo) ? l.aeo.data : null,
+      };
+    }
+    function goFrame(tab) {
+      const w = layersFrame && layersFrame.contentWindow;
+      try { if (w && w.CX) w.CX.go(tab); } catch (_) {}
+    }
+    function ensureFrame(tab) {
+      const token = cabSlice._previewToken;
+      const set = presentSet();
+      if (!token || !set.length) return;
+      const key = set.map(function (d) { return d.id; }).join(",");
+      const payload = layerPayload();
+      stashCxLayers(token, payload);
+      if (layersFrame && frameKey === key) {
+        // Same layer set: refresh data in place, no reload, no new listeners.
+        try { if (layersFrame.contentWindow && layersFrame.contentWindow.CX) layersFrame.contentWindow.CX.setLayers(payload); } catch (_) {}
+        goFrame(tab);
+        return;
+      }
+      if (layersFrame) layersFrame.remove();   // layers iframe only; the storefront iframe is never touched
+      frameKey = key;
+      layersFrame = el("iframe", {
+        src: "/demo-apps/cx-layers-preview/?holo=" + encodeURIComponent(token) + "&layers=" + key,
+        title: "CX layers preview",
+        sandbox: "allow-scripts allow-same-origin allow-forms allow-popups",
+        style: "width:100%;height:640px;border:0;border-radius:10px;background:#fff",
+      });
+      layersFrame.addEventListener("load", function () {
+        try {
+          const d = layersFrame.contentDocument;
+          const st = d.createElement("style");
+          st.textContent = "#cx-tabs,.cx-brand{display:none!important}";   // builder strip drives the tabs
+          d.head.appendChild(st);
+        } catch (_) {}
+        goFrame(cxActiveTab);
+      });
+      cxPane.innerHTML = "";
+      cxPane.appendChild(el("div", { class: "bx-cx-simnote bx-simple-hint", text:
+        "Simulated Contentful, Slack and Palmata. Nothing connects to a real account. Edits here show in this tab's storefront only." }));
+      cxPane.appendChild(el("div", { class: "bx-app-preview-frame" }, [layersFrame]));
+    }
+    function showTab(tab) {
+      const tabs = builtTabs();
+      if (!tabs.some(function (t) { return t.id === tab; })) tab = "storefront";
+      cxActiveTab = tab;
+      const onStore = tab === "storefront";
+      if (pWrap) pWrap.classList.toggle("is-cx-hidden", !onStore);
+      if (onStore) cxPane.setAttribute("hidden", "hidden");
+      else { cxPane.removeAttribute("hidden"); ensureFrame(tab); }
+      Array.prototype.forEach.call(host.querySelectorAll(".bx-cx-tab"), function (b) {
+        const on = b.getAttribute("data-tab") === tab;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    }
+    function paint() {
+      if (!host.isConnected) { if (cxPaint === paint) cxPaint = null; return; }
+      host.innerHTML = "";
+      const tabs = builtTabs();
+      if (!tabs.some(function (t) { return t.id === cxActiveTab; })) cxActiveTab = "storefront";
+      if (pWrap && tabs.length > 1) {
+        const strip = el("div", { class: "bx-cx-tabs", role: "tablist", "aria-label": "Preview sections" });
+        tabs.forEach(function (t) {
+          const b = el("button", { class: "bx-cx-tab", type: "button", role: "tab", "data-tab": t.id, text: t.label });
+          b.addEventListener("click", function () { showTab(t.id); });
+          strip.appendChild(b);
+        });
+        host.appendChild(strip);
+      }
+      CX_LAYER_DEFS.forEach(function (d) {
+        const r = (s.cxLayers || {})[d.id];
+        const present = cxLayerPresent(r);
+        const busy = !!(r && r._generating);
+        const row = el("div", { class: "bx-cx-layer", "data-layer": d.id });
+        row.appendChild(el("span", { class: "bx-cx-layer-name", text: d.label }));
+        if (busy) {
+          row.appendChild(el("span", { class: "bx-simple-hint bx-cx-status", role: "status", text: (r._genStatus || "Building…") }));
+        } else {
+          const b = btn(present ? "↻ Rebuild layer" : "＋ " + d.add, "bx-btn-secondary", function () {
+            const g = ((sim.answers = sim.answers || {}).general = sim.answers.general || {});
+            g[d.q] = "yes";
+            buildCxLayer(d, { forceFresh: present }).then(function () {
+              if (host.isConnected) { paint(); if (cxActiveTab !== "storefront") showTab(cxActiveTab); }
+            });
+          });
+          if (app.readOnly) b.setAttribute("disabled", "disabled");
+          row.appendChild(b);
+        }
+        host.appendChild(row);
+        if (!busy && r && r._failed && !present) {
+          host.appendChild(el("div", { class: "bx-alert is-error", role: "alert", text:
+            d.label + " couldn't be built: " + (r._reason || "unknown error") + " Use the button above to retry." }));
+        } else if (!busy && present) {
+          if (r.status === "fallback") {
+            host.appendChild(el("div", { class: "bx-simple-hint bx-cx-notice", text:
+              "Template defaults, generated without AI" + (r._reason ? " (" + r._reason + ")" : "") + ". Rebuild the layer to retry with AI." +
+              (d.id === "aeo" ? " Simulated, illustrative data." : "") }));
+          } else if (d.id === "aeo") {
+            host.appendChild(el("div", { class: "bx-simple-hint bx-cx-notice", text: "Simulated, illustrative data." }));
+          }
+          if (r._reason && r.status !== "fallback") {
+            host.appendChild(el("div", { class: "bx-simple-hint bx-cx-notice", text: "Last rebuild didn't finish: " + r._reason }));
+          }
+          if (cxStale(d, r, s)) {
+            host.appendChild(el("div", { class: "bx-simple-hint bx-cx-notice", text: "The storefront changed since this layer was built. Rebuild the layer to match." }));
+          }
+        }
+      });
+      showTab(cxActiveTab);
+    }
+    cxPaint = paint;
+    paint();
   }
 
   // ─── Orchestration ────────────────────────────────────────────
@@ -1726,7 +2002,10 @@
       const base = 0.25;
       const span = 0.68; // leaves headroom to ~0.96 for the finalize step
       const wantHelp = selectedIds.indexOf("helpAgent") !== -1;
-      const totalTasks = appIds.length * 2 + (wantHelp ? 1 : 0);
+      // CX layers (add-ons of retailCab): one task each, run after the
+      // storefront config + photos exist. Isolated — see buildCxLayer.
+      const layerDefs = appIds.indexOf("retailCab") !== -1 ? cxWantedLayers(sim, selectedIds) : [];
+      const totalTasks = appIds.length * 2 + (wantHelp ? 1 : 0) + layerDefs.length;
       let doneTasks = 0;
       const taskSpan = totalTasks ? span / totalTasks : 0;
       function fracNow() {
@@ -1774,7 +2053,22 @@
       const appWork = cfgChain.then(function () { return photoChain; });
       photoChain.catch(function () {}); // a cancelled photo segment must not surface as unhandled
 
-      return Promise.all([appWork, helpPromise]).then(function () {
+      // Layers start once the storefront config + photos are done, in parallel
+      // with each other and with the help agent. A layer failure is recorded on
+      // state.cxLayers.<id> and never fails the build.
+      const layerWork = appWork.then(function () {
+        stopIfCancelled();
+        if (!layerDefs.length) return;
+        onStatus(fracNow(), "Adding the CX layers…");
+        return Promise.all(layerDefs.map(function (def) {
+          return buildCxLayer(def, { forceFresh: forceFresh, signal: signal })
+            .catch(function () { return null; })
+            .then(function () { tick("Built the " + def.short + " layer"); });
+        }));
+      });
+      layerWork.catch(function () {}); // a cancelled build must not surface as unhandled
+
+      return Promise.all([appWork, helpPromise, layerWork]).then(function () {
         stopIfCancelled();
         onStatus(0.96, "Assembling the deck…");
         // 5 · Managed CX components for the app iframes.
@@ -9211,15 +9505,24 @@
   // ─── Launch paths (Home cards → actions) ──────────────────────
   // Connected Storefront is the "retailCab" experience. The id stays
   // retailCab everywhere internal; only the label changed.
-  function startStorefront() {
+  // `preTick` (optional): general-question id of a CX layer to pre-select
+  // ("cxContent" | "cxAeo") — used by the Contentful / Palmata Home cards.
+  function startStorefront(preTick) {
     newSimpleProject(function (state) {
       state.simple.selected = ["retailCab"];
       state.simple.entry = "storefront";
+      if (preTick === "cxContent" || preTick === "cxAeo") {
+        state.simple.answers = state.simple.answers || {};
+        state.simple.answers.general = state.simple.answers.general || {};
+        state.simple.answers.general[preTick] = "yes";
+      }
       simpleGoTo("basics");
     });
   }
   const PATH_ACTIONS = {
-    storefront: startStorefront,
+    storefront: function () { startStorefront(); },
+    addContentful: function () { startStorefront("cxContent"); },
+    addPalmata:    function () { startStorefront("cxAeo"); },
     guided:     function () { newSimpleProject(); },
     script:     function () { newProject(); },
     aubrey:     function () { newProject(function () { openAubreyScriptPicker(); }); },

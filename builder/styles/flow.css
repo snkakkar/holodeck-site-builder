@@ -171,6 +171,19 @@
 .hx-run-disclosure .bx-run-code { background: var(--hx-bg-2); border-color: var(--hx-line); color: var(--hx-ink); }
 .hx-run-disclosure .bx-run-more summary { color: var(--hx-accent); }
 
+/* ── CX layers (Done panel): tab strip + layer actions ─────────── */
+.hx-flow-body .bx-preview-wrap.is-cx-hidden { display: none; }
+.bx-cx-host { margin-top: 1.125rem; display: flex; flex-direction: column; gap: .5rem; }
+.bx-cx-tabs { display: flex; gap: .25rem; flex-wrap: wrap; border-bottom: 1px solid var(--hx-line); }
+.bx-cx-tab { appearance: none; background: transparent; border: 0; border-bottom: .125rem solid transparent; padding: .5rem .875rem; font: inherit; font-weight: 600; font-size: .875rem; color: var(--hx-ink-2); cursor: pointer; }
+.bx-cx-tab:hover { color: var(--hx-ink); }
+.bx-cx-tab.is-active { color: var(--hx-ink); border-bottom-color: var(--hx-accent); }
+.bx-cx-layer { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.bx-cx-layer-name { font-weight: 600; font-size: .875rem; color: var(--hx-ink); min-width: 9.5rem; }
+.bx-cx-status, .bx-cx-notice, .bx-cx-simnote { margin: 0; color: var(--hx-ink-2); }
+.bx-cx-pane[hidden] { display: none; }
+.bx-cx-simnote { padding-bottom: .5rem; }
+
 /* ── Entry: rise only when #bxPage has .hx-enter ──────────────── */
 .hx-enter .bx-simple-head, .hx-enter .bx-simple-steps, .hx-enter .hx-form-card, .hx-enter .hx-preview-card, .hx-enter .hx-gen-panel, .hx-enter .hx-done-head, .hx-enter .hx-actionbar, .hx-enter .bx-preview-wrap {
   animation: hx-rise var(--hx-dur-reveal) var(--hx-ease-out) both;

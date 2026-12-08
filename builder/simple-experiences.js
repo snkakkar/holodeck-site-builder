@@ -52,6 +52,32 @@
         appliesTo: ["retailCab"],
       },
       {
+        id: "cxContent",
+        label: "Content editing layer (Contentful + Slack)",
+        hint: "Adds a simulated Contentful editor and a Slack bot on top of the storefront, so you can show how marketers change the site. Off by default; you can also add it later.",
+        type: "select",
+        options: [
+          { value: "no", label: "Storefront only" },
+          { value: "yes", label: "Add Contentful + Slack layer" },
+        ],
+        default: "no",
+        targetPath: "simple.answers.general.cxContent",
+        appliesTo: ["retailCab"],
+      },
+      {
+        id: "cxAeo",
+        label: "AI-search visibility report (Palmata)",
+        hint: "Adds a simulated report on how the brand shows up in AI answer engines, with recommended fixes. All data is illustrative. Off by default; you can also add it later.",
+        type: "select",
+        options: [
+          { value: "no", label: "Storefront only" },
+          { value: "yes", label: "Add Palmata AEO report" },
+        ],
+        default: "no",
+        targetPath: "simple.answers.general.cxAeo",
+        appliesTo: ["retailCab"],
+      },
+      {
         id: "personName",
         label: "Person name",
         hint: "Whose profile/persona is this? (optional)",

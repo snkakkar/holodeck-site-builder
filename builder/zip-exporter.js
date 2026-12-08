@@ -95,6 +95,26 @@
     return out;
   }
 
+  // ── CX layers export sources (single source of truth) ────────
+  // Files inlined into the standalone AEO_REPORT.html (LAYER_CONTRACT 5.2).
+  // contentful-seed.js doubles as the entry deriver for BrandConfig.content.
+  // test/cx-export.test.mjs fails if a listed file is missing.
+  const CX_PREVIEW_DIR = "../demo-apps/cx-layers-preview/";
+  function cxReportSourceFiles() {
+    const d = CX_PREVIEW_DIR;
+    return [
+      { src: "../builder/styles/tokens.css", kind: "css" },
+      { src: d + "preview.css",       kind: "css" },
+      { src: d + "cx-shell.css",      kind: "css" },
+      { src: d + "palmata.css",       kind: "css" },
+      { src: d + "contentful-seed.js", kind: "js" },
+      { src: d + "aeo-core.js",       kind: "js" },
+      { src: d + "cx-core.js",        kind: "js" },
+      { src: d + "palmata-ui.js",     kind: "js" },
+      { src: d + "aeo-standalone.js", kind: "js" },
+    ];
+  }
+
   // ── Demo-app template manifests (R5) ─────────────────────────
   // The two opt-in demo apps (clienteling + cimulate) live in /demo-apps.
   // Each is a self-contained static folder. On export we copy every file
@@ -214,6 +234,7 @@
     // Re-sign any "gcs:" asset tokens into fresh signed URLs so the deck
     // embeds the longest-lived links possible. signAssets never rejects;
     // unsignable tokens are left in place and simply won't render.
+    _cxExport = null;
     const signed = (STORE && STORE.signAssets)
       ? STORE.signAssets(state).catch(function () { return state; })
       : Promise.resolve(state);
@@ -257,9 +278,25 @@
         });
         return Promise.all(perApp).then(function () {
           packagedIds.sort();
+          // AEO report: only with the aeo layer present AND retailCab packaged.
+          return packagedIds.indexOf("retailCab") >= 0 ? buildAeoReportFile(state, root) : null;
+        }).then(function (reportFile) {
+          const layerOpts = {
+            aeoReport: !!reportFile,
+            contentLayer: packagedIds.indexOf("retailCab") >= 0 && !!cxLayerData(state, "content") && !!(state.apps && state.apps.retailCab && state.apps.retailCab.config),
+          };
           if (packagedIds.length) {
-            payload.files.push({ path: root + "index.html", content: generateHubIndexHtml(state, packagedIds) });
+            const extra = reportFile ? [{ href: "AEO_REPORT.html", name: "AEO Report", blurb: "Simulated answer-engine visibility report. Illustrative data." }] : [];
+            payload.files.push({ path: root + "index.html", content: generateHubIndexHtml(state, packagedIds, extra) });
             payload.apps = packagedIds;
+          }
+          if (reportFile) payload.files.push(reportFile);
+          if (layerOpts.aeoReport || layerOpts.contentLayer) {
+            // Re-render the docs that mention the optional layers.
+            payload.files.forEach(function (f) {
+              if (f.path === root + "README.md") f.content = generateReadme(state, layerOpts);
+              else if (f.path === root + "HOW_TO_RUN.md") f.content = generateHowToRun(state, layerOpts);
+            });
           }
           // Re-sort so the merged payload stays byte-stable across runs.
           payload.files.sort(function (a, b) { return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0); });
@@ -437,6 +474,156 @@
     return files;
   }
 
+  // ─── CX layers (add-ons of retailCab; LAYER_CONTRACT section 5) ──
+  // Layer failure must never fail the export: every helper below resolves to
+  // null/skips on error and the storefront ZIP is produced as before.
+  // Set by buildRetailCabAppPayload once the images are baked; read when the
+  // AEO report is assembled. Reset per export.
+  let _cxExport = null;
+
+  // A layer is present iff data is an object and status is ready/fallback.
+  function cxLayerData(state, name) {
+    const l = state && state.cxLayers && state.cxLayers[name];
+    return (l && l.data && typeof l.data === "object" && (l.status === "ready" || l.status === "fallback")) ? l.data : null;
+  }
+
+  // HOLO_CX_SEED is a pure script; use the loaded global, else fetch + run it.
+  function loadCxSeed() {
+    if (global.HOLO_CX_SEED) return Promise.resolve(global.HOLO_CX_SEED);
+    if (typeof fetch !== "function") return Promise.resolve(null);
+    return fetch(CX_PREVIEW_DIR + "contentful-seed.js", { cache: "no-store", signal: _signal || undefined })
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.text(); })
+      .then(function (src) {
+        const w = {};
+        new Function("window", src)(w);
+        return w.HOLO_CX_SEED || null;
+      })
+      .catch(function () { return null; });
+  }
+
+  // Image urls that must never ship: gcs tokens and signed/token query strings.
+  function cxSafeUrl(u) {
+    const v = String(u == null ? "" : u);
+    if (/^gcs:/i.test(v) || /[?&](X-Goog-|Signature=|token=|sig=|Expires=)/i.test(v)) return "";
+    return v;
+  }
+
+  // Published-only content block derived from the baked storefront config.
+  // Never carries drafts, prices/stock, slack, promoVariant or newItem.
+  function buildContentBlock(SEED, brandConfig, products, data) {
+    const entries = SEED.build(SEED.snapshotFromConfig(brandConfig, products), { tone: data.tone });
+    const loc = (data.locale && data.locale.id) ? data.locale : { id: "es", label: "Español" };
+    const tmap = {};
+    (Array.isArray(data.translations) ? data.translations : []).forEach(function (t) {
+      if (t && t.source && t.target) tmap[t.source] = t.target;
+    });
+    const out = {};
+    entries.forEach(function (e) {
+      const fields = {};
+      Object.keys(e.fields).forEach(function (k) {
+        let v = e.fields[k];
+        if (k === "media") { fields[k] = v; return; }
+        if (k === "url") v = cxSafeUrl(v);
+        const f = { "en-US": v };
+        if (typeof v === "string" && tmap[v]) f[loc.id] = tmap[v];
+        fields[k] = f;
+      });
+      out[e.id] = { type: e.type, fields: fields };
+    });
+    return {
+      version: 1, source: "Mock Contentful model (simulated)",
+      locales: [{ id: "en-US", label: "English (US)" }, { id: loc.id, label: loc.label || loc.id }],
+      entries: out,
+    };
+  }
+
+  // JSON for an inline <script>: no "</script", no U+2028/2029.
+  function inlineJson(v) {
+    return JSON.stringify(v).replace(/</g, "\\u003c").replace(/>/g, "\\u003e")
+      .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  }
+
+  // Fetch the report's CSS/JS sources (http only, same mechanism as
+  // fetchAppTemplate). Resolves null on any failure.
+  function fetchCxReportSources() {
+    if (typeof fetch !== "function") return Promise.resolve(null);
+    return Promise.all(cxReportSourceFiles().map(function (f) {
+      return fetch(f.src, { cache: "no-store", signal: _signal || undefined }).then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status + " on " + f.src);
+        return res.text();
+      }).then(function (text) { return { kind: f.kind, text: text }; });
+    })).catch(function (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("[holo] AEO report skipped:", err && err.message);
+      return null;
+    });
+  }
+
+  // One self-contained, read-only AEO_REPORT.html: inline CSS + JS + data,
+  // no network of any kind, "Simulated, illustrative data" banner + title.
+  function generateAeoReportHtml(sources, aeoData, entries, brandName) {
+    const label = "Simulated, illustrative data";
+    const css = sources.filter(function (f) { return f.kind === "css"; })
+      .map(function (f) { return f.text.replace(/<\/style/gi, "<\\/style"); }).join("\n");
+    const js = sources.filter(function (f) { return f.kind === "js"; })
+      .map(function (f) { return "<script>\n" + f.text.replace(/<\/script/gi, "<\\/script") + "\n</script>"; }).join("\n");
+    const brand = String(brandName || aeoData.brand || "");
+    const layerData = { aeo: aeoData, meta: { brandName: brand, entries: entries } };
+    return [
+      "<!DOCTYPE html>",
+      '<html lang="en">',
+      "<head>",
+      '<meta charset="utf-8" />',
+      '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+      "<title>" + escapeHtml(label + " — " + (brand ? brand + " " : "") + "AEO report") + "</title>",
+      "<script>(function(){try{var s=localStorage.getItem('bx-theme');document.documentElement.setAttribute('data-theme',s==='light'||s==='dark'?s:'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>",
+      "<style>",
+      css,
+      ".cx-sim-top { position: sticky; top: 0; z-index: 60; padding: .5rem 1rem; text-align: center; font-size: .8125rem; font-weight: 700; color: var(--hx-warn); background: color-mix(in srgb, var(--hx-warn) 14%, var(--hx-surface-solid)); border-bottom: 1px solid color-mix(in srgb, var(--hx-warn) 55%, transparent); }",
+      '.cx-tab[data-tab="storefront"], #pane-storefront { display: none !important; }',
+      "</style>",
+      "</head>",
+      "<body>",
+      '<div class="cx-sim-top" role="note">' + escapeHtml(label) + " — nothing here connects to a real Palmata account.</div>",
+      '<div class="cx-app">',
+      '<header class="cx-top">',
+      '<div class="cx-brand"><span class="cx-logo" aria-hidden="true">◧</span><span class="cx-brand-t">AEO report</span><small id="cx-brandname">' + escapeHtml(brand) + "</small></div>",
+      '<nav class="cx-tabs" id="cx-tabs" role="tablist" aria-label="Report sections"></nav>',
+      '<div class="cx-spacer"></div>',
+      '<span class="cx-chip is-sim" id="cx-simchip">Simulated</span>',
+      '<button class="cx-theme" id="cx-theme" type="button" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>',
+      "</header>",
+      '<main class="cx-body"><section class="cx-pane is-active" id="pane-palmata"><div class="pm-root" id="palmata-root"></div></section></main>',
+      "</div>",
+      '<div class="cx-toast" id="cx-toast" role="status"></div>',
+      "<script>window.CX_LAYER_DATA = " + inlineJson(layerData) + ";</script>",
+      js,
+      "</body>",
+      "</html>",
+      "",
+    ].join("\n");
+  }
+
+  // Resolves to the AEO_REPORT.html file entry, or null (layer absent / any failure).
+  function buildAeoReportFile(state, root) {
+    const aeo = cxLayerData(state, "aeo");
+    if (!aeo) return Promise.resolve(null);
+    return Promise.all([loadCxSeed(), fetchCxReportSources()]).then(function (r) {
+      const SEED = r[0], sources = r[1];
+      if (!SEED || !sources) return null;
+      let entries = [];
+      let brandName = aeo.brand || "";
+      if (_cxExport) {
+        entries = SEED.build(SEED.snapshotFromConfig(_cxExport.brandConfig, _cxExport.products), { tone: (cxLayerData(state, "content") || {}).tone });
+        brandName = (_cxExport.brandConfig.brand && _cxExport.brandConfig.brand.name) || brandName;
+        entries.forEach(function (e) { if (e.fields && "url" in e.fields) e.fields.url = cxSafeUrl(e.fields.url); });
+      }
+      return { path: root + "AEO_REPORT.html", content: generateAeoReportHtml(sources, aeo, entries, brandName) };
+    }).catch(function (err) {
+      if (typeof console !== "undefined" && console.warn) console.warn("[holo] AEO report skipped:", err && err.message);
+      return null;
+    });
+  }
+
   // Retail CAB export: js/brand-config.js + js/products.json are serialized
   // directly from the generated config via HOLO_RETAILCABGEN's own
   // full-file-replacement serializers (no stock file to graft onto), and
@@ -482,6 +669,19 @@
     const brandConfig = config.brandConfig || config;
     const products = config.products || config.catalog || [];
     return bakeRetailCabImages(brandConfig, products).then(function (baked) {
+      _cxExport = { brandConfig: baked.brandConfig, products: baked.products };
+      // Content layer: add BrandConfig.content (published entries only) when present.
+      const contentData = cxLayerData(state, "content");
+      return (contentData ? loadCxSeed() : Promise.resolve(null)).then(function (SEED) {
+        if (!SEED) return baked;
+        try {
+          return { brandConfig: Object.assign({}, baked.brandConfig, { content: buildContentBlock(SEED, baked.brandConfig, baked.products, contentData) }), products: baked.products, images: baked.images };
+        } catch (e) {
+          if (typeof console !== "undefined" && console.warn) console.warn("[holo] content layer skipped:", e && e.message);
+          return baked;
+        }
+      });
+    }).then(function (baked) {
       const configJs = GEN
         ? GEN.toBrandConfigJs(baked.brandConfig, (baked.brandConfig.brand && baked.brandConfig.brand.name) || "Connected Storefront")
         : "window.BrandConfig = " + JSON.stringify(baked.brandConfig, null, 2) + ";\n";
@@ -669,7 +869,7 @@
   }
 
   // Root hub index.html — a small landing page linking the deck + built apps.
-  function generateHubIndexHtml(state, appIds) {
+  function generateHubIndexHtml(state, appIds, extraCards) {
     const project = state.project || {};
     const customer = escapeHtml(project.customerName || state.name || "Customer");
     const cards = [
@@ -677,7 +877,7 @@
     ].concat(appIds.map(function (id) {
       const m = APP_META[id] || { name: id, blurb: "" };
       return { href: "apps/" + id + "/index.html", name: m.name, blurb: m.blurb };
-    }));
+    })).concat(extraCards || []);
     const cardHtml = cards.map(function (c) {
       return [
         '    <a class="card" href="' + c.href + '">',
@@ -803,8 +1003,17 @@
     return refs;
   }
 
+  // "Optional layers" docs; empty (so the README stays byte-identical) when none shipped.
+  function optionalLayersSection(o) {
+    if (!o || (!o.aeoReport && !o.contentLayer)) return [];
+    const out = ["", "## Optional layers", ""];
+    if (o.contentLayer) out.push("- **Content layer** — published content (hero, promo, collection, navigation, product copy, Spanish drafts) is data in `apps/retailCab/js/brand-config.js` under `BrandConfig.content`. Simulated Contentful model.");
+    if (o.aeoReport) out.push("- **AEO report** — `AEO_REPORT.html` is a self-contained simulated answer-engine visibility report. Simulated, illustrative data.");
+    return out.concat([""]);
+  }
+
   // ─── Top-level README ────────────────────────────────────────
-  function generateReadme(state) {
+  function generateReadme(state, layerOpts) {
     const project = state.project || {};
     const customer = project.customerName || "Customer";
     const products = (project.products || []).join(", ") || "—";
@@ -906,7 +1115,7 @@
       "- **Slides:** " + ((state.slides || []).length),
       "- **Personas:** " + ((state.personas || []).length),
       "- **Story acts:** " + ((state.storyActs || []).length),
-    ].concat(appsSection).concat([
+    ].concat(appsSection).concat(optionalLayersSection(layerOpts)).concat([
       "",
       "## Editing",
       "",
@@ -1084,7 +1293,7 @@
   }
 
   // ─── HOW_TO_RUN ──────────────────────────────────────────────
-  function generateHowToRun(state) {
+  function generateHowToRun(state, layerOpts) {
     const openFile = enabledAppIds(state).length ? "index.html" : "demo/index.html";
     return [
       "# How to run this Holodeck",
@@ -1105,6 +1314,10 @@
       "",
       "Leave Terminal open while you use it. Press Control + C in Terminal to stop.",
       "",
+    ].concat(layerOpts && layerOpts.aeoReport ? [
+      "`AEO_REPORT.html` (next to `index.html`) opens by double-click too — no server needed. It shows simulated, illustrative data.",
+      "",
+    ] : []).concat([
       "## What you'll see",
       "",
       "Five polished sections, navigable from the top nav:",
@@ -1148,7 +1361,7 @@
       "Or, re-open the Holodeck Builder, **Import Config** with this file, and",
       "edit visually.",
       "",
-    ].join("\n");
+    ]).join("\n");
   }
 
   // ─── Builder metadata ────────────────────────────────────────
@@ -2123,6 +2336,9 @@
     encodeZip:               encodeZip,
     safeSlug:                safeSlug,
     retailCabTemplateFiles:  retailCabTemplateFiles,
+    cxReportSourceFiles:     cxReportSourceFiles,
+    buildContentBlock:       buildContentBlock,
+    generateAeoReportHtml:   generateAeoReportHtml,
     collectAssetReferences:  collectAssetReferences,
     generateDemoIndexHtml:   generateDemoIndexHtml,
     generateDemoCss:         generateDemoCss,

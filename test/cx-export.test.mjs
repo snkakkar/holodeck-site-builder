@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// Load zip-exporter with the real generator + seed, and a fetch that serves repo files.
+function loadZip() {
+  const win = { location: { origin: "http://localhost:3100" }, HOLO_CONFIG: { toHolodeckConfigJs: () => "window.HOLODECK={};", toJsonString: () => "{}" } };
+  const ctx = vm.createContext({ window: win, console, URL, Uint8Array, AbortController });
+  ctx.self = win; ctx.globalThis = ctx;
+  const run = (f) => vm.runInContext(fs.readFileSync(path.join(repo, f), "utf8"), ctx, { filename: f });
+  run("builder/retail-cab-config-generator.js");
+  run("demo-apps/cx-layers-preview/contentful-seed.js");
+  run("demo-apps/cx-layers-preview/aeo-core.js");
+  ctx.fetch = async (src) => {
+    const p = path.join(repo, "builder", String(src).split("?")[0]);
+    if (!fs.existsSync(p)) return { ok: false, status: 404 };
+    const buf = fs.readFileSync(p);
+    return { ok: true, status: 200, text: async () => buf.toString("utf8"), arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
+  };
+  run("builder/zip-exporter.js");
+  return { win, ctx };
+}
+
+const brandConfig = {
+  brand: { name: "Acme Golf", promoBanner: "Free shipping over $99", colors: { primary: "#0a7" } },
+  copy: { heroTitle: "Play better", heroSub: "Gear up", heroEyebrow: "New In", heroCta: "Shop now", heroImage: 'url("/h.jpg?X-Goog-Signature=abc")' },
+  navCategories: ["Clubs", "Balls"],
+};
+const products = [1, 2, 3, 4].map((i) => ({ sku: "S" + i, name: "Item " + i, description: "desc " + i, category: "Clubs", price: 99 + i, inventory: 7 }));
+const contentData = {
+  version: 1, locale: { id: "es", label: "Español" }, tone: "Warm",
+  translations: [{ source: "Play better", target: "Juega mejor" }],
+  promoVariant: { name: "SECRET-VARIANT", heading: "x" }, newItem: { name: "SECRET-NEW" }, slack: { botName: "SECRET-BOT" },
+};
+
+function stateWith(layers, win) {
+  const cx = {};
+  if (layers.includes("content")) cx.content = { status: "ready", data: contentData };
+  if (layers.includes("aeo")) cx.aeo = { status: "fallback", data: win.HOLO_AEO.templateData({ brandName: "Acme Golf", brand: "Acme Golf", website: "https://www.acme.test", navCategories: ["Clubs", "Balls"] }) };
+  return { name: "T", project: { customerName: "Acme" }, slides: [], personas: [], storyActs: [],
+    apps: { retailCab: { enabled: true, config: { brandConfig, products } } }, cxLayers: cx };
+}
+
+test("report source list points at real files", () => {
+  const { win } = loadZip();
+  for (const f of win.HOLO_ZIP.cxReportSourceFiles()) assert.ok(fs.existsSync(path.join(repo, "builder", f.src)), f.src);
+});
+
+test("BrandConfig.content: published only, no price/gcs/signed urls, translations merged", async () => {
+  const { win } = loadZip();
+  const SEED = win.HOLO_CX_SEED;
+  const block = win.HOLO_ZIP.buildContentBlock(SEED, brandConfig, products, contentData);
+  const json = JSON.stringify(block);
+  assert.ok(block.entries.hero && block.entries["product-0"] && block.entries.collection);
+  assert.equal(block.entries.hero.fields.heading.es, "Juega mejor");
+  assert.ok(!/price|inventory|stock|gcs:|X-Goog|SECRET/i.test(json), "leaked field");
+  assert.equal(block.entries["hero-image"].fields.url["en-US"], "");
+  // emitted brand-config.js parses and carries content
+  const GEN = win.HOLO_RETAILCABGEN;
+  const out = GEN.toBrandConfigJs(Object.assign({}, brandConfig, { content: block }), "Acme");
+  const w = {}; vm.runInNewContext(out, { window: w, document: {}, console });
+  assert.ok(w.BrandConfig.content.entries.hero);
+});
+
+test("BrandConfig.content absent when layer off", () => {
+  const { win } = loadZip();
+  const out = win.HOLO_RETAILCABGEN.toBrandConfigJs(brandConfig, "Acme");
+  assert.ok(!/"content"/.test(out));
+});
+
+test("AEO_REPORT.html: banner, inline only, no external loads", async () => {
+  const { win } = loadZip();
+  const state = stateWith(["aeo"], win);
+  const srcs = await Promise.all(win.HOLO_ZIP.cxReportSourceFiles().map(async (f) => ({ kind: f.kind, text: fs.readFileSync(path.join(repo, "builder", f.src), "utf8") })));
+  const entries = win.HOLO_CX_SEED.build(win.HOLO_CX_SEED.snapshotFromConfig(brandConfig, products), {});
+  const html = win.HOLO_ZIP.generateAeoReportHtml(srcs, state.cxLayers.aeo.data, entries, "Acme Golf");
+  assert.ok(html.includes("Simulated, illustrative data"));
+  assert.ok(/<title>Simulated, illustrative data/.test(html));
+  assert.ok(!/<script[^>]*\ssrc=/i.test(html), "external script");
+  assert.ok(!/<link[^>]*href=/i.test(html), "external link");
+  assert.ok(!/<img[^>]*src=["']?https?:/i.test(html));
+  assert.ok(!/@import/.test(html));
+  assert.ok(!/(src|href)=["']https?:/i.test(html));
+  // inline data survives a script-context parse
+  const m = html.match(/<script>window\.CX_LAYER_DATA = (.*?);<\/script>/s);
+  assert.ok(m && JSON.parse(m[1]).aeo.simulated === true);
+});
+
+// Whole payload through the real buildDemoZipPayload (fetch stub serves repo files).
+export async function payloadFor(layers) {
+  const { win } = loadZip();
+  return { win, files: (await win.HOLO_ZIP.buildDemoZipPayload(stateWith(layers, win))).files };
+}
+const names = (files) => files.map((f) => f.path.replace(/^holodeck-[^/]+\//, ""));
+const cfgOf = (files) => files.find((f) => /apps\/retailCab\/js\/brand-config\.js$/.test(f.path)).content;
+
+test("ZIP variations list the right files", async () => {
+  const none = await payloadFor([]);
+  const content = await payloadFor(["content"]);
+  const aeo = await payloadFor(["aeo"]);
+  const both = await payloadFor(["content", "aeo"]);
+  assert.ok(!names(none.files).includes("AEO_REPORT.html"));
+  assert.ok(!names(content.files).includes("AEO_REPORT.html"));
+  assert.ok(names(aeo.files).includes("AEO_REPORT.html") && names(both.files).includes("AEO_REPORT.html"));
+  assert.ok(!/"content"\s*:/.test(cfgOf(none.files)) && !/"content"\s*:/.test(cfgOf(aeo.files)));
+  assert.ok(/"content"\s*:/.test(cfgOf(content.files)) && /"content"\s*:/.test(cfgOf(both.files)));
+  // layers off: identical file list to the storefront-only build
+  assert.equal(JSON.stringify(names(aeo.files).filter((n) => n !== "AEO_REPORT.html")), JSON.stringify(names(none.files)));
+  const hub = (r) => r.files.find((f) => /^holodeck-[^/]+\/index\.html$/.test(f.path)).content;
+  assert.ok(!hub(none).includes("AEO_REPORT.html") && hub(both).includes("AEO_REPORT.html"));
+  const doc = (r, n) => r.files.find((f) => f.path.endsWith("/" + n)).content;
+  assert.ok(!doc(none, "README.md").includes("Optional layers") && doc(both, "README.md").includes("Optional layers"));
+  assert.ok(!doc(none, "HOW_TO_RUN.md").includes("AEO_REPORT") && doc(both, "HOW_TO_RUN.md").includes("AEO_REPORT"));
+});

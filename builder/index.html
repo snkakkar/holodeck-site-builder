@@ -110,6 +110,12 @@
   <script defer src="scrape-client.js"></script>
   <script defer src="retail-cab-config-generator.js"></script>
   <script defer src="retail-cab-foundations.js"></script>
+  <!-- CX layers (add-ons of retailCab): seed + AEO core are the single canonical
+       copies from the preview folder (pure, no DOM); the generators need them. -->
+  <script defer src="../demo-apps/cx-layers-preview/contentful-seed.js"></script>
+  <script defer src="../demo-apps/cx-layers-preview/aeo-core.js"></script>
+  <script defer src="content-layer-foundations.js"></script>
+  <script defer src="aeo-foundations.js"></script>
   <!-- Config-driven screen builders (R5): generator before the foundations
        lane that uses it, mirroring app-config-generator → app-foundations. -->
   <script defer src="screen-config-generator.js"></script>

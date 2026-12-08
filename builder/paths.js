@@ -4,14 +4,11 @@
 //  CARDS; it is deliberately separate from HOLO_SIMPLE_EXP (the generator
 //  catalog) so a "coming soon" entry can never reach a generator.
 //
-//  To take Contentful / Palmata live:
-//   1. Build demo-apps/<id>/
-//   2. Add the experience to HOLO_SIMPLE_EXP.experiences (+ generalQuestions.appliesTo)
-//   3. Add an explicit branch in app-foundations.js generate() — an unknown id
-//      otherwise falls into the cimulate prompt
-//   4. Add the id to APP_TEMPLATE_FILES / APP_META in zip-exporter.js
-//   5. Add it to APP_CATALOG, SIMPLE_SLIDE_ORDER and the id lists in builder.js
-//   6. Flip status to "live" here and give it an action
+//  Contentful / Palmata are ADD-ON cards, not experiences: they start the
+//  Connected Storefront flow with the matching layer pre-ticked
+//  (simple.answers.general.cxContent / cxAeo = "yes"). Do NOT add experience
+//  ids, APP_CATALOG or generator branches for them; layers are add-ons of
+//  retailCab (see demo-apps/cx-layers-preview/LAYER_CONTRACT.md).
 // ════════════════════════════════════════════════════════════════
 (function (global) {
   "use strict";
@@ -41,12 +38,12 @@
     { id: "gallery", tier: "alt", status: "live", action: "gallery", art: "gallery", eyebrow: "TEAM GALLERY",
       title: "Team Gallery", badges: [],
       blurb: "Start from a demo a teammate already published. Duplicate it and make it yours." },
-    { id: "contentful", tier: "alt", status: "comingSoon", action: null, art: "contentful", eyebrow: "CONTENTFUL",
-      title: "Contentful", badges: ["Coming soon"],
-      blurb: "Salesforce alongside Contentful's content platform." },
-    { id: "palmata", tier: "alt", status: "comingSoon", action: null, art: "palmata", eyebrow: "PALMATA",
-      title: "Palmata", badges: ["Coming soon"],
-      blurb: "Salesforce alongside Palmata." },
+    { id: "contentful", tier: "alt", status: "live", action: "addContentful", art: "contentful", eyebrow: "CONTENTFUL",
+      title: "Contentful", badges: ["Add-on"],
+      blurb: "Build a storefront with a simulated Contentful editor and a Slack content bot layered on top." },
+    { id: "palmata", tier: "alt", status: "live", action: "addPalmata", art: "palmata", eyebrow: "PALMATA",
+      title: "Palmata", badges: ["Add-on"],
+      blurb: "Build a storefront with a simulated Palmata AI-search visibility report and recommended fixes." },
   ];
 
   global.HOLO_PATHS = {
