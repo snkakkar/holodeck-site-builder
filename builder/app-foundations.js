@@ -346,6 +346,9 @@
   function generate(appId, state, opts) {
     opts = opts || {};
     if (appId === "retailCab") return generateRetailCab(state, opts);
+    // Standalone Cimulate was retired (folded into retailCab); only the
+    // clienteling generator remains on this path.
+    if (appId !== "clienteling") return Promise.reject(new Error("Unknown app: " + appId));
     const cx = ctxFrom(state);
     const status = opts.onStatus || function () {};
     const gen = global.HOLO_GEMINI;
@@ -362,9 +365,7 @@
       ? pickSharedCatalogFromCab(opts.cabSeed.catalog, opts.cabSeed.images, cx,
           (((state.storyFoundations || {}).scriptFacts || {}).namedProducts || []).map(function (p) { return p && p.name; }))
       : null;
-    const prompt = appId === "clienteling"
-      ? promptForClienteling(cx, simpleAnswers, cabSeed && cabSeed.catalog)
-      : promptForCimulate(cx, simpleAnswers, cabSeed && cabSeed.catalog);
+    const prompt = promptForClienteling(cx, simpleAnswers, cabSeed && cabSeed.catalog);
 
     // Build the runtime config from an extracted/fallback foundation. Resolves
     // the shared 12-SKU catalog (reuse-or-rebuild, never a growing union), then
@@ -410,9 +411,7 @@
       const brand = { name: cx.customerName, flatColors: cx.flatColors, logoImage: cx.logoImage || "" };
       if (state.brand && state.brand.colors) brand.colors = state.brand.colors;
       const appgen = APPGEN();
-      const config = appId === "clienteling"
-        ? appgen.buildClientelingConfig(found, brand, shared)
-        : appgen.buildCimulateConfig(found, brand, shared);
+      const config = appgen.buildClientelingConfig(found, brand, shared);
       return { found: found, config: config };
     }
 
@@ -635,9 +634,9 @@
   // retail instead of the stock (Total Wine) app-config.js.
   function buildFallbackConfig(appId, state, opts) {
     opts = opts || {};
-    // Retail CAB doesn't use this clienteling/cimulate fallback assembly — its
+    // Retail CAB doesn't use this clienteling fallback assembly — its
     // stock template already ships full generic-retail default data.
-    if (appId === "retailCab") return null;
+    if (appId !== "clienteling") return null;
     const cx = ctxFrom(state || {});
     if (opts.generic) {
       // Strip customer identity so the placeholder is industry-neutral retail.
@@ -654,9 +653,7 @@
     // is shown ON-BRAND from the very first (pre-Gemini) render.
     const brand = { name: cx.customerName || "", flatColors: cx.flatColors, logoImage: cx.logoImage || "" };
     const appgen = APPGEN();
-    const config = appId === "clienteling"
-      ? appgen.buildClientelingConfig(found, brand, shared)
-      : appgen.buildCimulateConfig(found, brand, shared);
+    const config = appgen.buildClientelingConfig(found, brand, shared);
     // Mark the generic/preview config so the app shows neutral shopping-cart
     // placeholders for products (no AI photos yet). The AI pass clears this by
     // supplying real productImages; the confirmed preview drops the flag too.

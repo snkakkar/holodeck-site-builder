@@ -420,24 +420,6 @@
       },
     },
     {
-      id: "slide-cimulate-app-console",
-      title: "Cimulate App Console Moment",
-      type: "slide",
-      layout: "appConsoleIframe",
-      appId: "cimulate",
-      sectionId: "demo",
-      selectionStatus: "recommended",
-      capabilities: ["Commerce", "Agentforce"],
-      requiredInputs: [],
-      intentGroup: "Live app moments",
-      match: function (ctx) {
-        if (hasEnabledApp(ctx, "cimulate")) {
-          return { priority: 88, signals: ["cimulate-app"] };
-        }
-        return null;
-      },
-    },
-    {
       id: "slide-retail-cab-app-console",
       title: "Connected Storefront Moment",
       type: "slide",
@@ -1527,13 +1509,8 @@
 
   function hasEnabledApp(ctx, appId) {
     const apps = (ctx && ctx.apps) || {};
-    if (appId !== "cimulate") {
-      const slice = apps[appId];
-      return !!(slice && slice.enabled);
-    }
-    const cim = apps.cimulate || null;
-    const sim = apps.simulate || null;
-    return !!((cim && cim.enabled) || (sim && sim.enabled));
+    const slice = apps[appId];
+    return !!(slice && slice.enabled);
   }
 
   // Convert state → ctx for recommend()
@@ -1569,7 +1546,7 @@
   // `evidence` powers the chips under a recommended card — it lists the
   // actual matched keywords, not the internal signal names.
   //
-  // These apps are catalog/shopping surfaces: cimulate is an e-commerce
+  // These apps are catalog/shopping surfaces: retailCab is an e-commerce
   // browse + concierge storefront, clienteling is a store-associate guided-
   // selling tool. They only make sense when the story actually has a
   // shopping/clienteling surface — NOT merely because a script happens to
@@ -1594,12 +1571,11 @@
 
   // Mapping rules (only reached once a genuine shopping context is confirmed):
   //   clienteling — retail_store signal.
-  //   cimulate    — commerce or retail_store signal.
+  //   retailCab   — commerce or retail_store signal.
   const APP_SIGNAL_RULES = {
     clienteling: { any: ["retail_store"] },
-    cimulate:    { any: ["commerce", "retail_store"], allGroups: [["agentforce", "retail_store"], ["agentforce", "commerce"]] },
     // Retail CAB is a full AI-generated storefront (catalog + AI stylist chat) —
-    // same commerce/retail_store signal as Cimulate, no clienteling-only gate.
+    // commerce/retail_store signal, no clienteling-only gate.
     retailCab:   { any: ["commerce", "retail_store"], allGroups: [["agentforce", "retail_store"], ["agentforce", "commerce"]] },
   };
 
@@ -1696,7 +1672,6 @@
 
     return {
       clienteling: evalApp("clienteling"),
-      cimulate:    evalApp("cimulate"),
       retailCab:   evalApp("retailCab"),
     };
   }

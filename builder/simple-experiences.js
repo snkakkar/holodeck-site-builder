@@ -128,7 +128,7 @@
       {
         id: "retailCab",
         label: "Connected Storefront",
-        blurb: "AI-generated retail storefront, branded to the customer — full catalog, styled looks, and an AI shopping stylist. Covers Cimulate-style intent search, D360 (Data 360) unified profile, Agentforce, personalization, and Commerce Cloud-style cart and checkout.",
+        blurb: "AI-generated retail storefront, branded to the customer — full catalog, styled looks, and an AI shopping stylist. Covers intent-aware search, D360 (Data 360) unified profile, Agentforce, personalization, and Commerce Cloud-style cart and checkout.",
         icon: "🛒",
         kind: "app",
         generatorId: "retailCab",

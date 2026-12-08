@@ -1887,7 +1887,6 @@
       function inferAppId(slideLike) {
         const sid = String(slideLike && slideLike.id || "").toLowerCase();
         const ttl = String(slideLike && slideLike.title || "").toLowerCase();
-        if (/cimulate|simulate/.test(sid) || /cimulate|simulate/.test(ttl)) return "cimulate";
         if (/clienteling|concierge/.test(sid) || /clienteling|concierge/.test(ttl)) return "clienteling";
         return "";
       }

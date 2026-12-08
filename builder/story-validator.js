@@ -82,8 +82,7 @@
         const hasAnyCx = cx.length > 0;
         const hasAnyAppConsole = appConsoles.length > 0 || !!(
           (apps.clienteling && apps.clienteling.enabled) ||
-          (apps.cimulate && apps.cimulate.enabled) ||
-          (apps.simulate && apps.simulate.enabled)
+          (apps.retailCab && apps.retailCab.enabled)
         );
         const missing = ids.length === 0;
         const hasUrl = ids.some(function (id) {

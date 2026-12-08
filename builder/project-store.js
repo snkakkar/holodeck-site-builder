@@ -209,8 +209,152 @@
     }
     return c;
   }
+  // ─── Cimulate retirement (one-way, idempotent) ─────────────────
+  // The standalone Cimulate demo app was folded into Connected Storefront
+  // (retailCab, whose search overlay is Cimulate-style). Old projects may
+  // carry apps.cimulate / apps.simulate, a cx_app_cimulate component,
+  // appId:"cimulate" slides and "cimulate" simple-mode selections. Convert
+  // them all to retailCab so nothing is stranded. Customer content that is
+  // not app-specific (retailCatalog, story, slides' own titles/notes/assets)
+  // is untouched; the old Cimulate-shaped config/photo maps are dropped
+  // (a different schema from retailCab's). CX layers (content/aeo) stay off
+  // unless layer data already existed.
+  function migrateCimulateToRetailCab(state) {
+    if (!state || typeof state !== "object") return state;
+    const OLD = "cimulate", NEW = "retailCab";
+    const apps = (state.apps && typeof state.apps === "object") ? state.apps : null;
+    const oldSlices = apps ? [apps.cimulate, apps.simulate].filter(function (x) { return x && typeof x === "object"; }) : [];
+    const isOldCx = function (c) {
+      return !!c && (c.id === "cx_app_cimulate" || c._builtAppId === OLD || c._exportUrl === "/demo-apps/cimulate/" ||
+        c._exportUrl === "../apps/cimulate/index.html");
+    };
+    const slideIsOld = function (sl) {
+      return !!sl && (sl.appId === OLD || sl.id === "simple-cimulate" || sl.id === "slide-cimulate-app-console");
+    };
+    const simple = (state.simple && typeof state.simple === "object") ? state.simple : null;
+    const selOld = !!(simple && Array.isArray(simple.selected) && simple.selected.indexOf(OLD) !== -1);
+    const cxOld = Array.isArray(state.cxComponents) && state.cxComponents.some(isOldCx);
+    const slOld = Array.isArray(state.slides) && state.slides.some(slideIsOld);
+    const recOld = Array.isArray(state.recommendations) && state.recommendations.some(function (r) { return r && r.id === "slide-cimulate-app-console"; });
+    const keyOld = ["selectedRecIds", "customRecTitles"].some(function (k) { return state[k] && Object.prototype.hasOwnProperty.call(state[k], "slide-cimulate-app-console"); });
+    const ansOld = !!(simple && simple.answers && simple.answers[OLD] !== undefined);
+    if (!oldSlices.length && !(apps && (OLD in apps || "simulate" in apps)) && !selOld && !cxOld && !slOld && !recOld && !keyOld && !ansOld) return state;
+
+    const used = oldSlices.some(function (sl) { return sl.enabled || sl.extracted || sl._aiGenerated || sl.config; }) || cxOld || slOld || selOld;
+
+    // apps: fold into retailCab (enabled only if cimulate was in use).
+    if (apps) {
+      if (used) {
+        const rc = (apps.retailCab && typeof apps.retailCab === "object") ? apps.retailCab
+          : (apps.retailCab = { enabled: false, expanded: false, status: "opt-in", extracted: false, config: null, productImages: null, _previewOnly: false, _aiGenerated: false, _imageStorySig: null });
+        rc.enabled = true;
+        if (rc.expanded == null || oldSlices.some(function (sl) { return sl.expanded; })) rc.expanded = true;
+      }
+      delete apps.cimulate;
+      delete apps.simulate;
+    }
+
+    // simple mode: selection, answers, layer toggles.
+    if (simple) {
+      if (Array.isArray(simple.selected)) {
+        simple.selected = simple.selected
+          .map(function (id) { return id === OLD ? NEW : id; })
+          .filter(function (id, i, a) { return a.indexOf(id) === i; });
+      }
+      if (simple.answers && typeof simple.answers === "object") {
+        const old = simple.answers[OLD];
+        if (old && typeof old === "object") {
+          const g = simple.answers.general = (simple.answers.general && typeof simple.answers.general === "object") ? simple.answers.general : {};
+          Object.keys(old).forEach(function (k) { if (g[k] === undefined) g[k] = old[k]; });
+        }
+        delete simple.answers[OLD];
+        if (used) {
+          const g = simple.answers.general = (simple.answers.general && typeof simple.answers.general === "object") ? simple.answers.general : {};
+          const lay = (state.cxLayers && typeof state.cxLayers === "object") ? state.cxLayers : {};
+          const has = function (id) { return !!(lay[id] && lay[id].data); };
+          if (g.cxContent === undefined) g.cxContent = has("content") ? "yes" : "no";
+          if (g.cxAeo === undefined) g.cxAeo = has("aeo") ? "yes" : "no";
+        }
+      }
+    }
+
+    // cx components: repoint to the retailCab built-app component.
+    const OLD_CX = "cx_app_cimulate", NEW_CX = "cx_app_retailCab";
+    if (Array.isArray(state.cxComponents)) {
+      const hasNew = state.cxComponents.some(function (c) { return c && c.id === NEW_CX; });
+      let carried = null;
+      state.cxComponents = state.cxComponents.filter(function (c) {
+        if (!isOldCx(c)) return true;
+        if (hasNew || !used) { carried = carried || c; return false; }
+        // Rewrite in place; syncBuiltAppCxComponents refreshes url/status.
+        c.id = NEW_CX; c._builtAppId = NEW; c._builtAppComponent = true;
+        c.name = "Connected Storefront (Built app)";
+        c.url = "/demo-apps/retail-cab/"; c._exportUrl = "../apps/retailCab/index.html";
+        return true;
+      });
+      if (carried && hasNew) {
+        const dest = state.cxComponents.find(function (c) { return c && c.id === NEW_CX; });
+        if (dest) {
+          dest.linkedSlideIds = (dest.linkedSlideIds || []).concat((carried.linkedSlideIds || []).filter(function (x) { return (dest.linkedSlideIds || []).indexOf(x) === -1; }));
+          dest.linkedStoryActIds = (dest.linkedStoryActIds || []).concat((carried.linkedStoryActIds || []).filter(function (x) { return (dest.linkedStoryActIds || []).indexOf(x) === -1; }));
+        }
+      }
+    }
+
+    // slides / recommendations / per-slide maps: rename ids, dedupe.
+    const renameId = function (id) {
+      return id === "simple-cimulate" ? "simple-retailCab"
+        : id === "slide-cimulate-app-console" ? "slide-retail-cab-app-console" : id;
+    };
+    const dedupe = function (arr) {
+      const seen = {};
+      return arr.filter(function (x) { if (!x || !x.id) return true; if (seen[x.id]) return false; seen[x.id] = true; return true; });
+    };
+    if (Array.isArray(state.slides)) {
+      state.slides.forEach(function (sl) {
+        if (!sl || typeof sl !== "object") return;
+        const wasOld = slideIsOld(sl);
+        if (sl.appId === OLD) sl.appId = NEW;
+        sl.id = renameId(sl.id);
+        if (wasOld) {
+          if (sl.title === "Cimulate App Console Moment") sl.title = "Connected Storefront Moment";
+          else if (typeof sl.title === "string") sl.title = sl.title.replace(/^Cimulate search demo/, "Connected Storefront");
+          if (Array.isArray(sl.linkedCxComponentIds)) {
+            sl.linkedCxComponentIds = sl.linkedCxComponentIds.map(function (i) { return i === OLD_CX ? NEW_CX : i; })
+              .filter(function (i, k, a) { return a.indexOf(i) === k; });
+          }
+        }
+      });
+      state.slides = dedupe(state.slides);
+    }
+    if (Array.isArray(state.recommendations)) {
+      state.recommendations.forEach(function (r) {
+        if (r && r.id === "slide-cimulate-app-console") { r.id = renameId(r.id); r.appId = NEW; }
+      });
+      state.recommendations = dedupe(state.recommendations);
+    }
+    ["selectedRecIds", "customRecTitles"].forEach(function (k) {
+      const m = state[k];
+      if (m && typeof m === "object" && Object.prototype.hasOwnProperty.call(m, "slide-cimulate-app-console")) {
+        const nk = renameId("slide-cimulate-app-console");
+        if (m[nk] === undefined || m[nk] === false) m[nk] = m["slide-cimulate-app-console"];
+        delete m["slide-cimulate-app-console"];
+      }
+    });
+    if (Array.isArray(state.cxComponents)) {
+      state.cxComponents.forEach(function (c) {
+        if (!c) return;
+        ["linkedSlideIds"].forEach(function (k) {
+          if (Array.isArray(c[k])) c[k] = c[k].map(renameId).filter(function (x, i, a) { return a.indexOf(x) === i; });
+        });
+      });
+    }
+    return state;
+  }
+
   function normalizeProjectStateShape(state) {
     if (!state || typeof state !== "object") return state;
+    migrateCimulateToRetailCab(state);
     if (!Array.isArray(state.cxComponents)) state.cxComponents = [];
     state.cxComponents = state.cxComponents
       .filter(function (c) { return c && typeof c === "object"; })
@@ -1498,6 +1642,7 @@
     migrateLocalToAccount: migrateLocalToAccount,
     reconcileOwnership: reconcileOwnership,
     normalizeAllLocalProjects: normalizeAllLocalProjects,
+    migrateCimulateToRetailCab: migrateCimulateToRetailCab,
     flushDirty: flushDirty,
     clearCache: clearCache,
     reconcile: reconcile,

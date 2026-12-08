@@ -116,7 +116,7 @@
   }
 
   // ── Demo-app template manifests (R5) ─────────────────────────
-  // The two opt-in demo apps (clienteling + cimulate) live in /demo-apps.
+  // The opt-in demo apps (clienteling, retailCab) live in /demo-apps.
   // Each is a self-contained static folder. On export we copy every file
   // verbatim EXCEPT its stock app-config.js: that file mixes the per-
   // customer data object (window.APP_CONFIG = {…}) with runtime helpers
@@ -136,15 +136,6 @@
         { src: "../demo-apps/clienteling/app.js",        dest: "app.js",        kind: "text" },
       ],
     },
-    cimulate: {
-      configName: "app-config.js",
-      files: [
-        { src: "../demo-apps/cimulate/index.html",    dest: "index.html",    kind: "text" },
-        { src: "../demo-apps/cimulate/app.css",       dest: "app.css",       kind: "text" },
-        { src: "../demo-apps/cimulate/app-config.js", dest: "app-config.js", kind: "text" },
-        { src: "../demo-apps/cimulate/app.js",        dest: "app.js",        kind: "text" },
-      ],
-    },
     // Retail CAB doesn't fit the single-configName/window.money convention
     // above: it has TWO data files (js/brand-config.js + js/products.json),
     // neither with a helper tail to graft onto, plus generated photos that
@@ -158,8 +149,7 @@
   // Human-facing metadata for the root hub index + README.
   const APP_META = {
     clienteling: { name: "Clienteling",       blurb: "Store-associate concierge — unified guest view, live coaching, and event prep." },
-    cimulate:    { name: "Cimulate Search",   blurb: "Intent-aware product search + shopper/service concierge agent." },
-    retailCab:   { name: "Connected Storefront", blurb: "AI-generated retail storefront — catalog, styled looks, and an AI shopping stylist. Covers Cimulate-style search, D360, Agentforce, personalization, and Commerce Cloud-style checkout." },
+    retailCab:   { name: "Connected Storefront", blurb: "AI-generated retail storefront — catalog, styled looks, and an AI shopping stylist. Covers intent-aware search, D360, Agentforce, personalization, and Commerce Cloud-style checkout." },
   };
 
   // ─── Public entry point ──────────────────────────────────────
@@ -417,9 +407,7 @@
   // (the app still renders; brand-apply just no-ops).
   function buildAppConfigJs(appId, stockConfigText, generatedConfig) {
     const APPGEN = HOLO_APPGEN();
-    const header = appId === "clienteling"
-      ? "Clienteling app-config.js"
-      : "Cimulate app-config.js";
+    const header = "Clienteling app-config.js";
     const generatedData = APPGEN
       ? APPGEN.toConfigJs(generatedConfig, header)
       : ("/* " + header + " */\nwindow.APP_CONFIG = " + JSON.stringify(generatedConfig, null, 2) + ";\n");

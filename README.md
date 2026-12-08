@@ -87,9 +87,9 @@ The Builder now uses a 9-step flow:
 
 Beyond the core Holodeck deck, the Builder's **CX Components** step can generate and export full, standalone storefront/app experiences — branded and pre-populated from the customer's story, then embedded as a linked slide or opened standalone:
 
-- **Cimulate** (`demo-apps/cimulate/`) — an intent-aware product-search + concierge-chat storefront. Gemini generates a 12-SKU catalog, 4 intent-rich search chips (3 results each), and a scripted concierge (deterministic chip-driven replies, no free-text search) themed to the customer's real industry vocabulary.
-- **Clienteling** (`demo-apps/clienteling/`) — a companion store-associate / sales-floor tool that shares the *same* 12-SKU catalog and stable `sku1..sku12` ids as Cimulate, so a product looked up on the floor matches what a shopper sees online. A shared-catalog sizing fix ensures both apps get the full SKU set they each need even though they read from one common `state.retailCatalog`.
+- **Clienteling** (`demo-apps/clienteling/`) — a companion store-associate / sales-floor tool that uses a shared 12-SKU catalog (stable `sku1..sku12` ids) derived from the Connected Storefront's catalog when one is built.
 - **Connected Storefront** (formerly Retail CAB; `demo-apps/retail-cab/`) — a branded retail storefront generated from a **scraped live customer site** rather than invented from scratch: `builder/scrape-client.js` + an allowlisted-host server proxy (`server.js`) pull real SKUs/imagery first, and Gemini (`builder/retail-cab-foundations.js`, `builder/retail-cab-config-generator.js`) gap-fills and tags them (gender/colors/priceTier/category) and adds a birthday-promo flow. No-bleed guarantee: the generated storefront never seeds from a prior/sample customer. Export hardening routes image baking through the same-origin asset proxy (signed GCS URLs are cross-origin and fail directly), carries mount-path detection into the generated `brand-config.js` so `products.json` resolves once exported under `/apps/retailCab/`, paces Gemini requests to avoid batch 429s, and drops the 55 stock styled-look photos + birthday-promo image once real generation has produced replacements. Fixed bugs: a discount-percent unit bug (15% applying as 1500% off) and a trend-filter category leak, both described in the commit history.
+- *Cimulate was retired as a standalone app* — Connected Storefront's search overlay covers it. Old projects are migrated on load (`HOLO_STORE.migrateCimulateToRetailCab` in `builder/project-store.js`). `demo-apps/cimulate/` remains on disk, unreferenced, pending cleanup.
 - **Screen flows** (`builder/screen-foundations.js`, `builder/screen-config-generator.js`, `builder/screen-registry.js`, `demo/styles/screens.css`) — a generated set of mobile app "screens" (phone-frame UI panels) that can appear as their own slide type in the deck and carry through to PPTX/PDF export; the manifest derives screen panels, so exports re-derive them rather than caching stale ones.
 - Generation client hardening: `builder/aubrey-client.js` wraps the Gemini client with server-side request validation/guardrails, and `builder/story-validator.js` makes malformed/older story data resilient across regenerate/import.
 - Product-image durability: signed GCS asset URLs are re-signed on load (`builder/project-store.js`) rather than assumed still valid, stale photo maps clear on regenerate/story drift, and images that do expire fall back to a placeholder instead of a broken `<img>`.
@@ -183,7 +183,7 @@ On Heroku Essential, app credentials typically lack `CREATEROLE`, so these scrip
 - `builder/zip-exporter.js` - complete ZIP export pipeline
 - `builder/import-validator.js`, `builder/project-store.js` - import validation and persisted project schema
 - `builder/project-home.js`, `builder/share-modal.js` - project home actions and share workflow UI
-- `builder/app-foundations.js`, `builder/app-config-generator.js` - shared Cimulate/Clienteling prompt/context and config generation
+- `builder/app-foundations.js`, `builder/app-config-generator.js` - shared Clienteling prompt/context and config generation
 - `builder/retail-cab-foundations.js`, `builder/retail-cab-config-generator.js`, `builder/scrape-client.js` - Connected Storefront prompt/context, BrandConfig/products generation, and live-site scraping
 - `builder/screen-foundations.js`, `builder/screen-config-generator.js`, `builder/screen-registry.js` - generated mobile "screen flow" slide type
 - `builder/paths.js` - Home launch-path registry (`HOLO_PATHS`); Contentful/Palmata are listed as coming soon here, NOT in `HOLO_SIMPLE_EXP`
@@ -191,7 +191,7 @@ On Heroku Essential, app credentials typically lack `CREATEROLE`, so these scrip
 - `builder/aubrey-client.js`, `builder/gemini-client.js`, `builder/story-validator.js` - Gemini generation client, request guardrails, and story-data validation
 - `builder/metrics-store.js` - admin usage-metrics dashboard data layer
 - `builder/google-slides-exporter.js`, `slides-renderer.js` - Google Slides export path (per-user OAuth, GCS-stored refresh tokens)
-- `demo-apps/retail-cab/`, `demo-apps/cimulate/`, `demo-apps/clienteling/` - generated CX app runtimes exportable from the Builder
+- `demo-apps/retail-cab/`, `demo-apps/clienteling/` - generated CX app runtimes exportable from the Builder
 - `demo/index.html` - demo entry URL
 - `demo/demo-holodeck-unified.html` - unified presentation shell
 - `demo/holodeck.config.js` - primary content configuration

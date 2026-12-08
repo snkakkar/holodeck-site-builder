@@ -641,10 +641,10 @@
       s.simple = { panel: "menu", selected: [], answers: {}, _status: "" };
     }
     if (!Array.isArray(s.simple.selected)) s.simple.selected = [];
-    // Cimulate was folded into Retail CAB: migrate saved selections and drop
-    // any id with no card so the count / Next gate can't be stuck on it.
+    // Drop any id with no card so the count / Next gate can't be stuck on it.
+    // (Old "cimulate" selections are migrated to retailCab on project load by
+    // HOLO_STORE.migrateCimulateToRetailCab.)
     s.simple.selected = s.simple.selected
-      .map(function (id) { return id === "cimulate" ? "retailCab" : id; })
       .filter(function (id, i, a) { return a.indexOf(id) === i && simpleExpById(id); });
     if (!s.simple.answers || typeof s.simple.answers !== "object") s.simple.answers = {};
     if (!s.simple.panel) s.simple.panel = "menu";
@@ -1176,7 +1176,7 @@
     // ── Brand details (auto-filled, editable).
     // The logo is stored as a data URL on state.brand.logoPath — it persists and
     // exports for free (mapAssetValues leaves non-"gcs:" strings untouched) and
-    // is threaded into the cimulate/clienteling configs as brand.logoImage.
+    // is threaded into the clienteling/retailCab configs as brand.logoImage.
     const logoFile = el("input", { type: "file", accept: "image/*", class: "bx-file-input", "aria-label": "Upload logo file" });
     logoFile.addEventListener("change", function () {
       const f = logoFile.files && logoFile.files[0];
@@ -1985,14 +1985,14 @@
         const e = simpleExpById(id); return e && e.kind === "app";
       });
       // Retail CAB always generates first (regardless of click order): its
-      // catalog + product photos are real/scraped, so Clienteling/Cimulate
+      // catalog + product photos are real/scraped, so Clienteling
       // derive their shared 12-SKU catalog from a slice of CAB's actual
       // products and reuse CAB's photos instead of shooting their own —
       // see generateSimpleAppConfig's cabSeed wiring below.
       const rcIdx = appIds.indexOf("retailCab");
       if (rcIdx > 0) { appIds.splice(rcIdx, 1); appIds.unshift("retailCab"); }
       // Clear any CAB catalog/images stashed by a PRIOR build (e.g. the user
-      // deselected Retail CAB and rebuilt) so Clienteling/Cimulate don't pick
+      // deselected Retail CAB and rebuilt) so Clienteling doesn't pick
       // up a stale cabSeed below when CAB isn't actually part of this run.
       if (rcIdx === -1) { s.retailCabCatalog = null; s.retailCabImages = null; }
 
@@ -2230,7 +2230,7 @@
     });
   }
 
-  // Generate one app experience (cimulate/clienteling) for simple mode, split
+  // Generate one app experience (retailCab/clienteling) for simple mode, split
   // into two phases so the orchestrator can overlap app-N's config call with
   // app-(N-1)'s image generation (R9). Both mirror generateApp's AI tier and
   // reuse the shared catalog + image store.
@@ -2258,7 +2258,7 @@
     const simpleAnswers = Object.assign({}, simpleState().answers.general, simpleState().answers[appId]);
 
     // If Retail CAB already generated earlier in this build, hand its real
-    // catalog + photos to Clienteling/Cimulate so they derive their shared
+    // catalog + photos to Clienteling so they derive their shared
     // 12-SKU catalog from it (and reuse its photos) instead of inventing and
     // shooting their own — see app-foundations.js's cabSeed wiring.
     const cabSeed = (appId !== "retailCab" && s.retailCabCatalog && s.retailCabCatalog.length)
@@ -2290,7 +2290,7 @@
   // Phase B — product photos (the expensive AI images). MUST run on a single
   // serial chain across apps so the shared image store dedups: app-2's photos
   // see app-1's populated s.retailImages and early-return (pending empty). Runs
-  // 8-wide (batch:8) to shave a wave off the ~12-image cimulate run. Best-effort:
+  // 8-wide (batch:8) to shave a wave off the ~12-image storefront run. Best-effort:
   // a failure keeps the text config. onStatus(msg, frac) spans 0→1.
   function generateSimpleAppPhotos(appId, config, onStatus, signal) {
     const s = app.state;
@@ -2962,7 +2962,7 @@
       // The slide deck is always built; the two apps are opt-in, so this step
       // is OPTIONAL by default. Turning an app on (or moving past the step via
       // Next) marks it complete.
-      const enabledApps = ["clienteling", "cimulate", "retailCab"].filter(function (k) {
+      const enabledApps = ["clienteling", "retailCab"].filter(function (k) {
         return s.apps && s.apps[k] && s.apps[k].enabled;
       });
       if (enabledApps.length) return st("complete", enabledApps.length + (enabledApps.length === 1 ? " app added" : " apps added"));
@@ -3141,7 +3141,7 @@
       sidePlanHealth(body);
     } else if (step === "apps") {
       const a = app.state.apps || {};
-      const on = ["slides", "clienteling", "cimulate", "retailCab"].filter(function (k) { return a[k] && a[k].enabled; });
+      const on = ["slides", "clienteling", "retailCab"].filter(function (k) { return a[k] && a[k].enabled; });
       title.textContent = "Demos selected";
       sub.textContent = on.length + " selected to build";
       sideAppsSummary(body);
@@ -4527,7 +4527,7 @@
   // ─── STEP 3: CX COMPONENTS (AubreyDemo) ───────────────────────
   // ─── Demos step (R1) ──────────────────────────────────────────
   // The single "what do you want to build from this story?" surface.
-  // The slide deck is always on. Two optional apps (clienteling, cimulate)
+  // The slide deck is always on. Optional apps (clienteling, Connected Storefront)
   // are opt-in. In R1 the cards are static and preview the DEFAULT template
   // (Total Wine data) — script-driven Recommended badges (R2) and per-project
   // config generation (R3) light up the same cards later without moving them.
@@ -4538,13 +4538,6 @@
       tagline: "Store-associate tool — customer 360, walk-ins, tasks, guided selling",
       icon: "🛍️",
       previewUrl: "/demo-apps/clienteling/",
-    },
-    {
-      id: "cimulate",
-      name: "Cimulate search demo",
-      tagline: "Intent-aware product search + shopper/service concierge agent",
-      icon: "🔎",
-      previewUrl: "/demo-apps/cimulate/",
     },
     {
       id: "retailCab",
@@ -4563,48 +4556,28 @@
     const freshSlice = function () {
       return { enabled: false, expanded: false, status: "opt-in", extracted: false, config: null, productImages: null, _previewOnly: false, _aiGenerated: false, _imageStorySig: null };
     };
-    // NOTE: retailCab deliberately does NOT join the ["clienteling","cimulate"]
+    // NOTE: retailCab deliberately does NOT join the ["clienteling"]
     // migration/shared-catalog loops below — it owns its own (much larger)
     // catalog and has no legacy history needing healing.
-    function hasSignal(sl) {
-      return !!(sl && (sl.enabled || sl.extracted || sl._aiGenerated || sl.config || sl._previewToken || sl._genericToken));
-    }
-    function isGeneratedSignal(sl) {
-      return !!(sl && (sl.extracted || sl._aiGenerated || sl.config));
-    }
     if (!s.apps) {
       s.apps = {
         slides:      { enabled: true,  status: "recommended" },
         clienteling: freshSlice(),
-        cimulate:    freshSlice(),
         retailCab:   freshSlice(),
       };
     }
-    // Legacy alias migration: some older local projects may have the search app
-    // stored under `apps.simulate`. Lift it into `apps.cimulate` so all newer
-    // logic (recommendations, CX auto-component sync, export) sees one key.
-    if (s.apps.simulate) {
-      const sim = s.apps.simulate;
-      const cim = s.apps.cimulate || freshSlice();
-      const simStronger =
-        (sim.enabled && !cim.enabled) ||
-        (isGeneratedSignal(sim) && !isGeneratedSignal(cim)) ||
-        (hasSignal(sim) && !hasSignal(cim));
-      if (simStronger) {
-        s.apps.cimulate = Object.assign(freshSlice(), cim, sim);
-      }
-    }
-    // Backfill any app key missing from an older slice.
+    // Backfill any app key missing from an older slice. (Legacy apps.cimulate /
+    // apps.simulate are folded into retailCab on project load — see
+    // HOLO_STORE.migrateCimulateToRetailCab.)
     if (!s.apps.slides)      s.apps.slides      = { enabled: true,  status: "recommended" };
     if (!s.apps.clienteling) s.apps.clienteling = freshSlice();
-    if (!s.apps.cimulate)    s.apps.cimulate    = freshSlice();
     if (!s.apps.retailCab)   s.apps.retailCab   = freshSlice();
     // Migrate pre-two-tier slices: an older project that already has a
     // generated config (generation always ran the photo pass back then) is
     // effectively AI-generated. If neither tier flag is set but a config
     // exists, classify it so the card shows the right buttons and never
     // silently re-spends tokens on reopen.
-    ["clienteling", "cimulate"].forEach(function (id) {
+    ["clienteling"].forEach(function (id) {
       const sl = s.apps[id];
       if (sl && sl.extracted && sl._previewOnly == null && sl._aiGenerated == null) {
         const hadPhotos = sl.productImages && Object.keys(sl.productImages).length;
@@ -4641,15 +4614,14 @@
       // AI-generated (so the story is presumed the one it was built at) — avoids
       // a spurious rebuild on first reopen. Never overwrite a real signature.
       if (s.retailCatalogSig == null && s.retailCatalog.length &&
-          ((s.apps.clienteling && s.apps.clienteling._aiGenerated) ||
-           (s.apps.cimulate && s.apps.cimulate._aiGenerated))) {
+          (s.apps.clienteling && s.apps.clienteling._aiGenerated)) {
         s.retailCatalogSig = storySignature();
       }
       // Seed the shared image store from both apps' per-app maps so the next
       // generate reuses those images instead of re-imaging the shared 12.
       if (s.retailImages == null) {
         const seed = {};
-        ["clienteling", "cimulate"].forEach(function (id) {
+        ["clienteling"].forEach(function (id) {
           const imgs = s.apps[id] && s.apps[id].productImages;
           if (imgs) Object.keys(imgs).forEach(function (k) { if (!seed[k]) seed[k] = imgs[k]; });
         });
@@ -4668,7 +4640,7 @@
       if (typeof s.retailCatalogSig === "string" && s.retailCatalogSig &&
           s.retailCatalogSig !== sigNow) {
         s.retailImages = null;
-        ["clienteling", "cimulate"].forEach(function (id) {
+        ["clienteling"].forEach(function (id) {
           const a = s.apps[id];
           if (!a) return;
           a.productImages = null;
@@ -4690,7 +4662,7 @@
 
     // Read intent signals from the current story. Best-effort: if the rules
     // engine isn't loaded for any reason, everything falls back to opt-in.
-    let intents = { clienteling: { hasSignal: false, evidence: [] }, cimulate: { hasSignal: false, evidence: [] }, retailCab: { hasSignal: false, evidence: [] } };
+    let intents = { clienteling: { hasSignal: false, evidence: [] }, retailCab: { hasSignal: false, evidence: [] } };
     try {
       if (window.HOLO_RULES && HOLO_RULES.detectAppIntents) {
         intents = HOLO_RULES.detectAppIntents(app.state);
@@ -4941,25 +4913,9 @@
   function syncBuiltAppCxComponents() {
     const s = app.state;
     s.cxComponents = s.cxComponents || [];
-    function pickSlice(apps, appId) {
-      if (appId !== "cimulate") return apps[appId] || null;
-      const cim = apps.cimulate || null;
-      const sim = apps.simulate || null;
-      const score = function (sl) {
-        if (!sl) return 0;
-        let n = 0;
-        if (sl.enabled) n += 4;
-        if (sl.extracted) n += 3;
-        if (sl._aiGenerated) n += 2;
-        if (sl.config) n += 3;
-        if (sl._previewToken) n += 1;
-        return n;
-      };
-      return score(sim) > score(cim) ? sim : cim;
-    }
     APP_CATALOG.forEach(function (def) {
       const apps = appsState() || {};
-      const slice = pickSlice(apps, def.id);
+      const slice = apps[def.id] || null;
       if (!slice) return;
       // Presence rule: if the app is ON, keep its managed CX component present.
       // This avoids legacy flag drift (extracted/_aiGenerated/config) blocking
@@ -5020,7 +4976,7 @@
     s.cxComponents = s.cxComponents.filter(function (c, i, arr) {
       if (!c || !c._builtAppComponent) return true;
       const id = c._builtAppId;
-      if (id !== "clienteling" && id !== "cimulate" && id !== "retailCab") return true;
+      if (id !== "clienteling" && id !== "retailCab") return true;
       const first = arr.findIndex(function (x) {
         return x && x._builtAppComponent && x._builtAppId === id;
       });
@@ -7939,7 +7895,6 @@
     function inferAppId(slideLike) {
       const sid = String(slideLike && slideLike.id || "").toLowerCase();
       const ttl = String(slideLike && slideLike.title || "").toLowerCase();
-      if (/cimulate|simulate/.test(sid) || /cimulate|simulate/.test(ttl)) return "cimulate";
       if (/clienteling|concierge/.test(sid) || /clienteling|concierge/.test(ttl)) return "clienteling";
       return "";
     }
@@ -8457,7 +8412,7 @@
     const rows = [
       { key: "slides",      name: "Slide deck",         always: true },
       { key: "clienteling", name: "Clienteling app" },
-      { key: "cimulate",    name: "Cimulate search demo" },
+      { key: "retailCab",   name: "Connected Storefront" },
     ];
     rows.forEach(function (r) {
       const slice = a[r.key] || {};
@@ -9856,7 +9811,7 @@
       id: "simple-cards",
       getAnchor: function () { return document.querySelector(".bx-simple-cards"); },
       title: "Pick your experiences",
-      body: function () { return el("p", { text: "Each card becomes a slide and, for the apps, a working demo. Connected Storefront is the flagship — a full storefront that already covers Cimulate-style search, D360, Agentforce, personalization and Commerce Cloud." }); },
+      body: function () { return el("p", { text: "Each card becomes a slide and, for the apps, a working demo. Connected Storefront is the flagship — a full storefront that already covers intent-aware search, D360, Agentforce, personalization and Commerce Cloud." }); },
     },
     {
       id: "simple-cab",
