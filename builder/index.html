@@ -70,7 +70,7 @@
   <script>
   // Backdrop upkeep: eased pointer parallax written straight to the three depth
   // layers (no CSS-variable cascade over the whole stage), and animations paused
-  // while scrolling, typing, hidden or unfocused. Skipped for reduced motion.
+  // only while the tab is hidden or the window unfocused. Skipped for reduced motion.
   (function () {
     var s = document.querySelector('.bx-bg-stage');
     if (!s || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
@@ -88,12 +88,8 @@
       tx = e.clientX / innerWidth - 0.5; ty = e.clientY / innerHeight - 0.5;
       if (!raf && !paused) raf = requestAnimationFrame(loop);
     }, { passive: true });
-    var paused = false, idleT = 0;
+    var paused = false;
     function setPaused(v) { if (v !== paused) { paused = v; s.classList.toggle('is-paused', v); } }
-    function busy() { setPaused(true); clearTimeout(idleT); idleT = setTimeout(function () { setPaused(document.hidden || !document.hasFocus()); }, 200); }
-    addEventListener('scroll', busy, { passive: true, capture: true });
-    addEventListener('wheel', busy, { passive: true });
-    addEventListener('keydown', busy, true);
     document.addEventListener('visibilitychange', function () { setPaused(document.hidden); });
     addEventListener('blur', function () { setPaused(true); });
     addEventListener('focus', function () { setPaused(false); });
