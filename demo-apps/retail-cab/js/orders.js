@@ -44,6 +44,10 @@
   //  #A drives the WISMO + fit-return + "find the right size" beat.
   //  #B is a just-placed order for the modify / cancel (BOPIS) beat.
   //  #C is delivered, seeding a straightforward return/exchange.
+  // Optional BrandConfig.orders = { carrier, itemNoun }; defaults keep the baked values.
+  var _ordCfg = _cfg().orders || {};
+  var CARRIER = _ordCfg.carrier || 'FedEx';
+  var ITEM_NOUN = _ordCfg.itemNoun || 'pair';
   var ORDER_SHELLS = [
     {
       id: '#10428',
@@ -52,7 +56,7 @@
       statusLabel: 'Out for delivery',
       _itemSeed: { size: '8', width: 'B (Medium)' },
       shipping: {
-        method: 'Standard shipping', carrier: 'FedEx',
+        method: 'Standard shipping', carrier: CARRIER,
         tracking: '7749 1183 0426',
         eta: 'Thursday, Sep 18',
         storePickup: null
@@ -84,7 +88,7 @@
       statusLabel: 'Delivered',
       _itemSeed: { size: '7.5', width: 'B (Medium)' },
       shipping: {
-        method: 'Standard shipping', carrier: 'FedEx',
+        method: 'Standard shipping', carrier: CARRIER,
         tracking: '7749 0091 7732',
         eta: 'Delivered Sep 4',
         storePickup: null
@@ -288,8 +292,8 @@
       return {
         ok: true,
         rma: 'RMA-' + id.replace('#', ''),
-        message: 'Your return is started. A prepaid ' + (GEN_BRAND ? 'return' : 'FedEx') + ' label is on its way to ' +
-          personaEmail() + ' — print it, drop the box at any ' + (GEN_BRAND ? 'carrier' : 'FedEx') + ' location, and your ' +
+        message: 'Your return is started. A prepaid ' + (GEN_BRAND ? 'return' : CARRIER) + ' label is on its way to ' +
+          personaEmail() + ' — print it, drop the box at any ' + (GEN_BRAND ? 'carrier' : CARRIER) + ' location, and your ' +
           'refund posts to your original payment within 3–5 business days.'
       };
     },
@@ -303,7 +307,7 @@
         ok: true,
         rma: 'EXC-' + id.replace('#', ''),
         message: 'Exchange started' + (newSize ? ' for size ' + newSize : '') +
-          '. We’ll ship the new ' + (GEN_BRAND ? 'item' : 'pair') + ' as soon as we scan the return — a prepaid ' + (GEN_BRAND ? 'return' : 'FedEx') + ' ' +
+          '. We’ll ship the new ' + (GEN_BRAND ? 'item' : ITEM_NOUN) + ' as soon as we scan the return — a prepaid ' + (GEN_BRAND ? 'return' : CARRIER) + ' ' +
           'label is on its way to ' + personaEmail() + '. No extra charge.'
       };
     },

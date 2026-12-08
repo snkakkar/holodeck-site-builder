@@ -43,7 +43,7 @@ test("every file in demo-apps/retail-cab is registered in the exporter template 
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(path.join(d, e.name)) : [path.relative(root, path.join(d, e.name))]);
   for (const f of walk(root)) {
-    if (f.endsWith(".DS_Store") || f === "images/birthdaypromo.png") continue; // birthdaypromo.png: unreferenced stock asset, never shipped
+    if (f.endsWith(".DS_Store") || f === "images/birthdaypromo.png" || f === "CONFIG_CONTRACT.md") continue; // birthdaypromo.png: unreferenced stock asset, never shipped; CONFIG_CONTRACT.md: dev-only doc
     assert.ok(listed.has(f), "not in exporter list: " + f);
   }
   for (const d of listed) assert.ok(fs.existsSync(path.join(root, d)), "listed but missing: " + d);

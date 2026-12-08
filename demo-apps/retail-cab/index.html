@@ -12,13 +12,13 @@
 <body>
 
   <!-- Top Banner -->
-  <div class="top-banner">
+  <div class="top-banner" data-cx-slot="banner">
     <div class="top-banner-left">
       <a href="#" class="top-link">Find a Store</a>
       <a href="#" class="top-link">Community</a>
     </div>
     <div class="top-banner-center">
-      <span id="top-banner-msg">🤠 Free Shipping on Orders $75+ · Free Returns to Any Store</span>
+      <span id="top-banner-msg" data-cx-field="banner.message">🤠 Free Shipping on Orders $75+ · Free Returns to Any Store</span>
     </div>
     <div class="top-banner-right">
       <a href="#" class="top-link" id="signin-link">Sign In</a>
@@ -30,13 +30,13 @@
   <header class="header">
     <div class="container header-inner">
       <a href="/" class="logo">
-        <span class="logo-text" data-brand-name>Cavender's</span>
+        <span class="logo-text" data-brand-name data-cx-field="brand.name">Cavender's</span>
       </a>
       <!-- Mobile hamburger -->
       <button id="hamburger-btn" class="hamburger-btn" aria-label="Menu">
         <span></span><span></span><span></span>
       </button>
-      <nav class="nav" id="main-nav">
+      <nav class="nav" id="main-nav" data-cx-slot="nav">
         <a href="/boots" class="nav-link">Boots</a>
         <a href="/hats" class="nav-link">Hats</a>
         <a href="/jeans" class="nav-link">Jeans</a>
@@ -85,7 +85,7 @@
   <div class="signin-modal" id="signin-modal" role="dialog" aria-modal="true" aria-labelledby="signin-title">
     <button class="signin-close" id="signin-close" aria-label="Close">&times;</button>
     <div class="signin-modal-inner">
-      <div class="signin-badge" data-brand-tmpl="My {brand} Member">My Cavender's Member</div>
+      <div class="signin-badge" data-cx-field="signin.badge" data-brand-tmpl="My {brand} Member">My Cavender's Member</div>
       <h2 class="signin-title" id="signin-title">Welcome Back</h2>
       <p class="signin-subtitle">Sign in to see recommendations tailored to your style and your closet.</p>
       <form class="signin-form" id="signin-form">
@@ -97,7 +97,7 @@
   </div>
 
   <!-- Route content swaps in here. Header, curation zone, and footer stay mounted. -->
-  <main id="app-root"></main>
+  <main id="app-root" data-cx-root></main>
 
   <!-- Web Curation Zone — Agentforce curated content renders here. Persistent across routes. -->
   <section class="section curation-section" id="curation-zone">
@@ -158,7 +158,7 @@
         <div class="footer-built">
           Built on <img src="https://www.salesforce.com/etc/designs/sfdc-www/en_us/favicon.ico" alt="Salesforce" class="salesforce-logo" onerror="this.outerHTML='<span style=&quot;font-weight:700;color:white&quot;>Salesforce</span>'">
         </div>
-        <p class="footer-legal">&copy; 2026 Salesforce.com, inc. | Cavender's — Powered by Agentforce &amp; Data Cloud.</p>
+        <p class="footer-legal" data-cx-field="legal">&copy; 2026 Salesforce.com, inc. | Cavender's — Powered by Agentforce &amp; Data Cloud.</p>
         <div class="footer-legal-links">
           <a href="#">Legal</a>
           <a href="#">Terms of Service</a>
@@ -361,8 +361,18 @@
         var v = b.colors[k];
         if (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v.trim())) c[k] = v.trim();
       });
+      var root = document.documentElement;
+      // Optional extra theme knobs (BrandConfig.brand.theme); absent = :root defaults.
+      var th = b.theme || {};
+      function _tv(v) { return typeof v === 'string' && /^[#\w\s,.'"()%-]{1,80}$/.test(v) ? v : ''; }
+      if (_tv(th.earth)) root.style.setProperty('--earth', th.earth);
+      if (_tv(th.warm)) root.style.setProperty('--warm', th.warm);
+      if (_tv(th.fontSerif)) root.style.setProperty('--font-serif', th.fontSerif);
+      if (_tv(th.fontSans)) root.style.setProperty('--font-sans', th.fontSans);
+      if (typeof th.fontUrl === 'string' && /^https:\/\/fonts\.googleapis\.com\//.test(th.fontUrl)) {
+        var fl = document.createElement('link'); fl.rel = 'stylesheet'; fl.href = th.fontUrl; document.head.appendChild(fl);
+      }
       if (c.primary) {
-        var root = document.documentElement;
         root.style.setProperty('--primary', c.primary);
         if (c.primaryDk) root.style.setProperty('--primary-dark', c.primaryDk);
         if (c.navy) root.style.setProperty('--ink', c.navy);
@@ -445,8 +455,13 @@
             el.textContent = el.getAttribute('data-brand-tmpl').replace('{brand}', name);
           });
           var legal = document.querySelector('.footer-legal');
-          if (legal) legal.innerHTML = '&copy; 2026 Salesforce.com, inc. | ' + name +
-            ' — Powered by Agentforce &amp; Data Cloud.';
+          if (legal) {
+            if (b.legalLine) legal.textContent = b.legalLine;
+            else legal.innerHTML = '&copy; 2026 Salesforce.com, inc. | ' + HoloUtil.escapeHtml(name) +
+              ' — Powered by Agentforce &amp; Data Cloud.';
+          }
+          var memberLbl = document.querySelector('.signin-badge');
+          if (memberLbl && b.memberLabel) memberLbl.textContent = b.memberLabel;
 
           // ── Nav categories → header nav ────────────────────────────────────
           // The baked nav lists Cavender's families. When BrandConfig carries
@@ -483,7 +498,9 @@
           // a generated (non-Cavender's) brand gets a brand-neutral icon.
           var bannerMsg = document.getElementById('top-banner-msg');
           if (bannerMsg) {
-            if (HoloUtil.isGeneratedBrand()) {
+            if (b.promoBanner) {
+              bannerMsg.textContent = b.promoBanner;
+            } else if (HoloUtil.isGeneratedBrand()) {
               bannerMsg.textContent = bannerMsg.textContent.replace(/^🤠\s*/, '🛍️ ');
             }
           }
@@ -525,9 +542,19 @@
           main.insertBefore(box, main.firstChild);
         });
       }
+      // Stable handle for the CX-layers preview / Gemini fill: current brand +
+      // copy, a re-render hook, and a promise that settles once the storefront
+      // scripts have loaded and the first route rendered.
+      var _cxResolve;
+      window.CX_STOREFRONT = {
+        get brandName() { return ((window.BrandConfig && window.BrandConfig.brand) || {}).name || "Cavender's"; },
+        get copy() { return (window.BrandConfig && window.BrandConfig.copy) || {}; },
+        render: function () { if (window.Router && window.Router.render) window.Router.render(); },
+        ready: new Promise(function (res) { _cxResolve = res; })
+      };
       function loadDownstream() {
         (function loadNext(i) {
-          if (i >= DOWNSTREAM_SCRIPTS.length) return;
+          if (i >= DOWNSTREAM_SCRIPTS.length) { _cxResolve(window.CX_STOREFRONT); return; }
           var s = document.createElement('script');
           s.src = DOWNSTREAM_SCRIPTS[i];
           s.onload = function () { loadNext(i + 1); };
@@ -874,7 +901,7 @@
       window.openSignInModal = openModal;
 
       function signIn(email) {
-        var rachel = (window.Persona && window.Persona.RACHEL) || { name: 'Rachel Morris', firstName: 'Rachel' };
+        var rachel = (window.BrandConfig && window.BrandConfig.persona && window.BrandConfig.persona.identity) || (window.Persona && window.Persona.RACHEL) || { name: 'Rachel Morris', firstName: 'Rachel' };
         var identity = {
           name: rachel.name,
           firstName: rachel.firstName,

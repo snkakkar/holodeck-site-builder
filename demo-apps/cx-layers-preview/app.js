@@ -150,7 +150,10 @@
     var gridEl = w.document.getElementById("featured-grid");
     var cardNames = gridEl ? $$(".product-card", gridEl).map(function (c) { return c.getAttribute("data-name"); }).filter(Boolean) : [];
     var prods = cardNames.map(function (n) { return state.products.filter(function (x) { return x.name === n; })[0]; }).filter(Boolean);
-    if (!prods.length) prods = state.products.filter(function (p) { return p.family === "Boots"; }).slice(0, 3);
+    if (!prods.length) {   // no rendered cards: first products of the family the first nav entry names
+      var navFam = firstLabel.toLowerCase();
+      prods = state.products.filter(function (p) { return String(p.family || "").toLowerCase() === navFam; }).slice(0, 3);
+    }
     if (!prods.length) prods = state.products.slice(0, 3);
     state.cardIds = {};
     prods.forEach(function (p, i) {
@@ -168,7 +171,17 @@
     store.seedPublished({ id: "settings", type: "SiteSettings", label: "Site settings", fields: {
       brand: brand, primaryColor: "", tone: "Aspirational, lifestyle-led" } });
 
-    state.report = F.build(brand);
+    // Generated brand: align the fixture's domain / category noun / "before" copy with the loaded
+    // storefront. Default brand passes nothing, so its fixture is unchanged.
+    var aeoCfg = {};
+    if (holoToken) {
+      var hostSlug = brand.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24);
+      if (hostSlug) aeoCfg.domain = "www." + hostSlug + ".example";
+      if (firstLabel) { aeoCfg.navLabel = firstLabel; aeoCfg.categoryLabel = links.length ? links.map(function (a) { return a.textContent.trim().toLowerCase(); }).filter(Boolean).slice(0, 3).join(", ") : ""; }
+      aeoCfg.hero = { heading: copy.heroTitle || domHero(".hero-title"), body: copy.heroSub || domHero(".hero-subtitle"), ctaLabel: copy.heroCta || ("Shop " + firstLabel) };
+      if (!aeoCfg.categoryLabel) delete aeoCfg.categoryLabel;
+    }
+    state.report = F.build(brand, aeoCfg);
     $("#cx-brandname").textContent = brand + (holoToken ? " (generated storefront)" : " (built-in default storefront)");
   }
 

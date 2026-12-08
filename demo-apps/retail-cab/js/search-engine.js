@@ -478,7 +478,13 @@
     // Logged-in default: the signed-in persona is female, so unless the query is
     // explicitly shopping for him (or kids), a signed-in shopper only sees
     // women's items. Signed-out search stays gender-neutral.
-    if (!intent.gender && isSignedIn()) intent.gender = 'Women';
+    if (!intent.gender && isSignedIn()) {
+      // Persona gender from BrandConfig.persona.gender (men|women|unisex); a config
+      // that omits it keeps the legacy signed-in default of Women.
+      var _pg = String((((window.BrandConfig || {}).persona || {}).gender) || 'women').toLowerCase();
+      if (_pg === 'men') intent.gender = 'Men';
+      else if (_pg !== 'unisex') intent.gender = 'Women';
+    }
 
     // Activity/concept detection — check multi-word concepts first
     var conceptMap = activeConceptMap();

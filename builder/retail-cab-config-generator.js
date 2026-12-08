@@ -308,6 +308,148 @@
     return "unisex";
   }
 
+  // ── Contract validators (pure; exported for unit tests) ──────────────────
+  // The storefront (demo-apps/retail-cab) reads BrandConfig with these hard
+  // expectations, so the generator repairs rather than trusts Gemini:
+  //   persona.interests.stones   lowercase keywords that occur in >=1 product's
+  //                              name/description (persona.js recommendFromBox)
+  //   persona.interests.families/categories  exact catalog family/category values
+  //   trends[].filterSpec        matches >=1 product (empty trend rail otherwise)
+  //   *Image URLs                http(s)/relative/data:image only (no script URLs)
+  //   offers defaults            0-1 fractions; family-percent family in catalog
+  // Each repair is logged into the caller's `repairs` list; nothing blocks Generate.
+  const BAD_URL = /^\s*(javascript|vbscript):|^\s*data:(?!image\/(png|jpe?g|gif|webp|avif);)/i;
+  function safeImageUrl(u) {
+    const s = String(u == null ? "" : u).trim();
+    return BAD_URL.test(s) ? "" : s;
+  }
+  // Fallbacks the storefront itself uses (birthday-promo.js / offers) — applied
+  // explicitly and logged, never silently.
+  const DEFAULT_DISCOUNT_RATES = [0.5, 0.25];
+  const DEFAULT_FAMILY_PERCENT = 0.15;
+  const PICKUP_WINDOWS = ["Ready in 2 hours", "Ready today by 5:00 PM", "Ready tomorrow by 10:00 AM"];
+
+  function productText(p) { return ((p.name || "") + " " + (p.description || "")).toLowerCase(); }
+
+  // Mirrors LOADER.trendFilterBody (a unit test keeps them in sync).
+  function trendMatches(spec, p) {
+    spec = spec || {};
+    const lc = function (a) { return (a || []).map(function (s) { return String(s).toLowerCase(); }); };
+    const fams = lc(spec.families), cats = lc(spec.categories), kws = lc(spec.keywords);
+    const tier = spec.priceTier ? String(spec.priceTier).toLowerCase() : "";
+    const fam = String(p.family || "").toLowerCase(), cat = String(p.category || "").toLowerCase();
+    if (fams.length && fams.indexOf(fam) === -1) return false;
+    if (cats.length && cats.indexOf(cat) === -1) return false;
+    if (tier && String(p.priceTier || "").toLowerCase() !== tier) return false;
+    if (kws.length && !kws.some(function (k) { return productText(p).indexOf(k) !== -1; })) return false;
+    return !!(fams.length || cats.length || kws.length || tier);
+  }
+  function trendMatchCount(spec, products) {
+    return products.filter(function (p) { return trendMatches(spec, p); }).length;
+  }
+
+  function topBy(products, keyFn, n) {
+    const counts = {};
+    products.forEach(function (p) { const k = keyFn(p); if (k) counts[k] = (counts[k] || 0) + 1; });
+    return Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || (a < b ? -1 : 1); }).slice(0, n);
+  }
+
+  // interests: { families, categories, stones } -> repaired copy.
+  function validateInterests(interests, products, repairs) {
+    interests = interests || {};
+    repairs = repairs || [];
+    const fams = Array.from(new Set(products.map(function (p) { return p.family; }).filter(Boolean)));
+    const cats = Array.from(new Set(products.map(function (p) { return p.category; }).filter(Boolean)));
+    function snap(list, real, label) {
+      const out = [];
+      (Array.isArray(list) ? list : []).forEach(function (v) {
+        const hit = realCasedValue(real, v);
+        if (hit) { if (out.indexOf(hit) === -1) out.push(hit); }
+        else repairs.push("Persona interest " + label + ' "' + v + '" matches no real catalog ' + label + " — dropped.");
+      });
+      return out;
+    }
+    let families = snap(interests.families, fams, "family");
+    let categories = snap(interests.categories, cats, "category");
+    if (!families.length && products.length) {
+      families = topBy(products, function (p) { return p.family; }, 3);
+      repairs.push("Persona interest families were empty/invalid — derived from the catalog's most common families.");
+    }
+    if (!categories.length && products.length) {
+      categories = topBy(products.filter(function (p) { return families.indexOf(p.family) !== -1; }), function (p) { return p.category; }, 4);
+      repairs.push("Persona interest categories were empty/invalid — derived from the catalog.");
+    }
+    const texts = products.map(productText);
+    const seen = {};
+    let stones = [];
+    (Array.isArray(interests.stones) ? interests.stones : []).forEach(function (raw) {
+      const k = String(raw).trim().toLowerCase();
+      if (!k || seen[k]) return;
+      seen[k] = true;
+      if (texts.some(function (t) { return t.indexOf(k) !== -1; })) stones.push(k);
+      else repairs.push('Persona interest keyword "' + k + '" occurs in no product name/description — dropped.');
+    });
+    if (!stones.length && products.length) {
+      // Contract: an empty list makes recommendFromBox() return nothing. Derive
+      // keywords from the interest families' own product-name words.
+      const pool = products.filter(function (p) { return families.indexOf(p.family) !== -1; });
+      const freq = {};
+      (pool.length ? pool : products).forEach(function (p) {
+        Array.from(new Set(wordsOf(p.name).filter(function (w) { return w.length >= 4 && !/^\d+$/.test(w); })))
+          .forEach(function (w) { freq[w] = (freq[w] || 0) + 1; });
+      });
+      stones = Object.keys(freq).sort(function (a, b) { return freq[b] - freq[a] || (a < b ? -1 : 1); }).slice(0, 6);
+      repairs.push("Persona interest keywords were empty/unmatched — derived from catalog product names.");
+    }
+    return { families: families, categories: categories, stones: stones };
+  }
+
+  // profile.favoriteCategories feeds the chat's pinned categories + the profile
+  // page; snap to real catalog categories, else fall back to the interest ones.
+  function validateFavoriteCategories(list, interestCategories, products, repairs) {
+    const cats = Array.from(new Set(products.map(function (p) { return p.category; }).filter(Boolean)));
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach(function (v) {
+      const hit = realCasedValue(cats, v);
+      if (hit && out.indexOf(hit) === -1) out.push(hit);
+    });
+    if (!out.length && interestCategories && interestCategories.length) {
+      if (Array.isArray(list) && list.length) repairs.push("Persona favorite categories matched no real catalog category — using the interest categories.");
+      return interestCategories.slice(0, 3);
+    }
+    return out;
+  }
+
+  // trends: keep only those whose filterSpec matches >=1 product.
+  function validateTrends(trends, products, repairs) {
+    repairs = repairs || [];
+    return trends.filter(function (t) {
+      const n = trendMatchCount(t.filterSpec, products);
+      if (n === 0) {
+        repairs.push('Trend "' + t.label + '" matches no catalog product — dropped.');
+        return false;
+      }
+      if (n < 3) repairs.push('Trend "' + t.label + '" matches only ' + n + " product(s) — kept, but the rail will be sparse.");
+      return true;
+    });
+  }
+
+  // Stores for the BOPIS picker, derived from the persona's own city (no
+  // invented metros). Names mirror views.js nearbyStores()'s generic fallback.
+  function buildStores(location) {
+    const city = String(location || "").split(",")[0].trim();
+    const directory = {};
+    if (city) {
+      directory[city.toLowerCase()] = [
+        { name: city + " Galleria", addr: "Galleria Mall, " + city },
+        { name: "Downtown " + city, addr: "100 Main St, " + city },
+        { name: city + " Town Center", addr: "Town Center Blvd, " + city },
+      ];
+    }
+    return { pickupWindows: PICKUP_WINDOWS.slice(), directory: directory };
+  }
+
+
   // Build the storefront config. `found` = parsed Gemini JSON, `cx` =
   // ctxFrom(state), `images` = { skuId → url }, `brandColor` optional override.
   //
@@ -348,7 +490,7 @@
         name: String(p.name || "Product " + (i + 1)),
         // Foundation renders price as a string ('$' + p.price); keep 2dp.
         price: priceNum ? priceNum.toFixed(2) : "0.00",
-        image: images[id] || String(p.image || ""),
+        image: safeImageUrl(images[id] || p.image),
         family: family,
         // Finer sub-style axis than category (search-engine.js keys off it
         // to distinguish e.g. "Driver" from "Putter" within one family);
@@ -466,6 +608,13 @@
     const genderFallback = { male: "men", female: "women", unisex: "unisex" }[cx.genderLean] || "unisex";
     const personaGenderFellBack = ["men", "women", "unisex"].indexOf(fp.gender) === -1;
     const personaGender = personaGenderFellBack ? genderFallback : fp.gender;
+    // `autoRepairs` collects a human-readable trail of everything silently
+    // fixed up so Generate never blocks — see 0.2/0.3 of the systemic-
+    // determinism plan. Declared here (before its main chatChips/chatFunnel/
+    // demoQueries use below) so the styled-post image fallback can log into
+    // the same list.
+    const autoRepairs = catalogAutoRepairs.slice();
+    const interests = validateInterests(fpi, products, autoRepairs);
     const persona = {
       identity: {
         name: fullName,
@@ -474,19 +623,16 @@
         memberSince: String(fpp.memberSince || "2023"),
       },
       gender: personaGender,
-      interests: {
-        families: Array.isArray(fpi.families) ? fpi.families.map(String) : [],
-        categories: Array.isArray(fpi.categories) ? fpi.categories.map(String) : [],
-        stones: Array.isArray(fpi.stones) ? fpi.stones.map(String) : [],
-      },
+      interests: interests,
       profile: {
         stylePersona: String(fpp.stylePersona || ""),
         loyaltyTier: String(fpp.loyaltyTier || ""),
         birthday: String(fpp.birthday || ""),
-        // Last-resort default when neither the script nor Gemini supplied one.
-        location: String(fpp.location || "").trim() || "Chicago, IL",
+        // No invented city: blank when neither the script nor Gemini supplied
+        // one (the storefront's generated-brand paths all handle blank).
+        location: String(fpp.location || "").trim(),
         memberSince: String(fpp.memberSince || "2023"),
-        favoriteCategories: Array.isArray(fpp.favoriteCategories) ? fpp.favoriteCategories.map(String) : [],
+        favoriteCategories: validateFavoriteCategories(fpp.favoriteCategories, interests.categories, products, autoRepairs),
         // hex is rendered straight into an inline style="background:..." —
         // validate the shape so a malformed value can't inject CSS.
         colorPreferences: Array.isArray(fpp.colorPreferences)
@@ -498,6 +644,10 @@
         lifetimeValue: String(fpp.lifetimeValue || ""),
       },
     };
+
+    if (personaGenderFellBack) {
+      autoRepairs.push('Persona gender was missing/invalid — defaulted to "' + genderFallback + '" from the gender lean.');
+    }
 
     // ── Offers (foundation BrandConfig.offers shape) ──
     const rawOffers = Array.isArray(found.offers) ? found.offers : [];
@@ -521,7 +671,9 @@
           // emits whole-number percentages (20) instead, which birthday-promo.js
           // would otherwise apply as a 2000% discount (same bug class as `percent`
           // above).
-          const rawRates = Array.isArray(o.discountRates) && o.discountRates.length ? o.discountRates.map(Number) : [0.5, 0.25];
+          const hasRates = Array.isArray(o.discountRates) && o.discountRates.length;
+          if (!hasRates) autoRepairs.push('Offer "' + offer.id + '" had no discountRates — applied the storefront default tiers ' + JSON.stringify(DEFAULT_DISCOUNT_RATES) + ".");
+          const rawRates = hasRates ? o.discountRates.map(Number) : DEFAULT_DISCOUNT_RATES.slice();
           offer.discountRates = rawRates.map(function (r) {
             if (!isFinite(r) || r <= 0) return 0;
             return Math.min(r > 1 ? r / 100 : r, 0.9);
@@ -532,10 +684,15 @@
           // sometimes emits a whole-number percentage (15) instead, which
           // birthday-promo.js would otherwise apply as a 1500% discount.
           let pct = Number(o.percent);
-          if (!isFinite(pct) || pct <= 0) pct = 0.15;
+          if (!isFinite(pct) || pct <= 0) {
+            pct = DEFAULT_FAMILY_PERCENT;
+            autoRepairs.push('Offer "' + offer.id + '" had no valid percent — defaulted to ' + DEFAULT_FAMILY_PERCENT + ".");
+          }
           else if (pct > 1) pct = pct / 100;
           offer.percent = Math.min(pct, 0.9);
-          offer.family = String(o.family || (products[0] && products[0].family) || "");
+          const realFam = realCasedValue(Array.from(new Set(products.map(function (p) { return p.family; }))), o.family);
+          offer.family = realFam || String((products[0] && products[0].family) || "");
+          if (!realFam) autoRepairs.push('Offer "' + offer.id + '" family "' + (o.family || "") + '" matches no real catalog family — using "' + offer.family + '".');
         }
         return offer;
       });
@@ -558,7 +715,7 @@
     }
 
     // ── Trends (keep filterSpec for the ?holo/export compile; drop empties) ──
-    const trends = (Array.isArray(found.trends) ? found.trends : [])
+    const trendsRaw = (Array.isArray(found.trends) ? found.trends : [])
       .filter(function (t) { return t && t.label && t.filterSpec && typeof t.filterSpec === "object"; })
       .map(function (t, i) {
         const spec = t.filterSpec || {};
@@ -575,21 +732,13 @@
           },
         };
       });
+    const trends = validateTrends(trendsRaw, products, autoRepairs);
 
     // ── Styled posts (productNames must match a product name; drop stragglers) ──
     const nameSet = {};
     products.forEach(function (p) { nameSet[p.name] = true; });
     const trendIds = {};
     trends.forEach(function (t) { trendIds[t.id] = true; });
-    // `autoRepairs` collects a human-readable trail of everything silently
-    // fixed up so Generate never blocks — see 0.2/0.3 of the systemic-
-    // determinism plan. Declared here (before its main chatChips/chatFunnel/
-    // demoQueries use below) so the styled-post image fallback can log into
-    // the same list.
-    const autoRepairs = catalogAutoRepairs.slice();
-    if (personaGenderFellBack) {
-      autoRepairs.push('Persona gender was missing/invalid — defaulted to "' + genderFallback + '" from the gender lean.');
-    }
     const productsByName = {};
     products.forEach(function (p) { productsByName[p.name] = p; });
     const styledPosts = (Array.isArray(found.styledPosts) ? found.styledPosts : [])
@@ -610,7 +759,7 @@
         return {
           id: postId,
           trendId: String(s.trendId),
-          image: String(generatedImage || fallbackImage || ""),
+          image: safeImageUrl(generatedImage || fallbackImage),
           handle: String(s.handle || "@shopper"),
           caption: String(s.caption || ""),
           likes: Math.max(0, Math.round(Number(s.likes) || 0)),
@@ -640,8 +789,8 @@
       // Hero photography — Gemini-generated (see generateHeroImages). Blank
       // when generation hasn't run yet or failed; the template falls back to
       // its brand-gradient hero when these are unset.
-      heroImage: String(heroImages.heroImage || ""),
-      heroImageSignedIn: String(heroImages.heroImageSignedIn || ""),
+      heroImage: safeImageUrl(heroImages.heroImage),
+      heroImageSignedIn: safeImageUrl(heroImages.heroImageSignedIn),
     };
 
     // chipFilterTable — keep only well-formed chips with a usable filter,
@@ -685,10 +834,17 @@
     const trendLabelsLower = trends.map(function (t) { return String(t.label).toLowerCase(); });
 
     const foundChatChips = found.chatChips || {};
+    const whoChips = (Array.isArray(foundChatChips.who) ? foundChatChips.who : [])
+      .map(function (raw) { return normalizeFunnelChip(raw, products, chipCatalogFamilies, catalogTypes, catalogColors, trendLabelsLower, autoRepairs); })
+      .filter(Boolean);
+    if (!whoChips.length) {
+      // The chat's first stage must never be empty or fall to the baked western
+      // list; emit the neutral recipient set (labels the chat already routes on).
+      autoRepairs.push('Chat "who" chips were empty — emitted neutral defaults.');
+      ["Treat myself", "A gift", "Just browsing"].forEach(function (l) { whoChips.push({ label: l, intent: {} }); });
+    }
     const chatChips = {
-      who: (Array.isArray(foundChatChips.who) ? foundChatChips.who : [])
-        .map(function (raw) { return normalizeFunnelChip(raw, products, chipCatalogFamilies, catalogTypes, catalogColors, trendLabelsLower, autoRepairs); })
-        .filter(Boolean),
+      who: whoChips,
       careFaq: (Array.isArray(foundChatChips.careFaq) ? foundChatChips.careFaq : [])
         .filter(function (f) { return f && f.topic && f.question && f.answer; })
         .map(function (f) { return { topic: String(f.topic), question: String(f.question), answer: String(f.answer) }; })
@@ -809,8 +965,11 @@
       // Storefront walkthrough (js/tour.js). The Simple done panel can flip
       // `enabled` off before preview/export.
       tour: { enabled: true },
-      // stores: left to the foundation's baked default unless a generator adds them.
     };
+    // Stores for the BOPIS picker, derived from the persona's own city. Omitted
+    // when the persona has no location (the storefront then builds generic
+    // stores from the shipped-to city).
+    if (persona.profile.location) brandConfig.stores = buildStores(persona.profile.location);
     // Script-stated loyalty program / pickup store. Added ONLY when the script
     // stated them; the template falls back to its current constants otherwise.
     if (cx.scriptLoyalty && Number(cx.scriptLoyalty.threshold) > 0) {
@@ -933,5 +1092,13 @@
     toProductsJson: toProductsJson,
     derivePalette: derivePalette,
     slug: slug,
+    validators: {
+      validateInterests: validateInterests,
+      validateTrends: validateTrends,
+      validateFavoriteCategories: validateFavoriteCategories,
+      trendMatches: trendMatches,
+      buildStores: buildStores,
+      safeImageUrl: safeImageUrl,
+    },
   };
 })();

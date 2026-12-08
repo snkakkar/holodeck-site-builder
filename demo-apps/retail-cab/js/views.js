@@ -208,6 +208,7 @@
 
     return '' +
       '<div class="product-card" ' +
+        'data-cx-sku="' + escapeHtml(p.sku || p.id || '') + '" ' +
         'data-name="' + escapeHtml(p.name) + '" ' +
         'data-price="' + escapeHtml(price) + '" ' +
         'data-image="' + escapeHtml(proxiedImage || '') + '" ' +
@@ -995,26 +996,26 @@
     var insiderShort = escapeHtml(promo ? (promo.offerShort || 'a birthday reward') : 'a birthday reward');
     var insiderLabel = escapeHtml((promo && promo.label) || 'Birthday Reward');
     var heroHtml = showInsiderHero
-      ? '<section class="hero hero-insider">' +
+      ? '<section class="hero hero-insider" data-cx-slot="hero">' +
         '  <div class="hero-overlay"></div>' +
         '  <div class="hero-content">' +
         '    <span class="hero-eyebrow">' + escapeHtml('My ' + BRAND_NAME) + ' · ' + insiderLabel + '</span>' +
-        '    <h1 class="hero-title">Happy birthday, ' + insiderName + '.</h1>' +
-        '    <p class="hero-subtitle">Your reward is waiting — ' + insiderShort + '.</p>' +
+        '    <h1 class="hero-title" data-cx-field="hero.title">Happy birthday, ' + insiderName + '.</h1>' +
+        '    <p class="hero-subtitle" data-cx-field="hero.subtitle">Your reward is waiting — ' + insiderShort + '.</p>' +
         (insiderCode
           ? '    <div class="hero-reward-code">Use code <strong>' + insiderCode + '</strong></div>'
           : '') +
-        '    <div class="hero-actions">' +
+        '    <div class="hero-actions" data-cx-slot="hero.actions">' +
         '      <a href="' + _catHref(0, '/boots') + '" class="btn btn-white">Shop your reward</a>' +
         '    </div>' +
         '  </div>' +
         '</section>'
-      : '<section class="hero hero-ks">' +
+      : '<section class="hero hero-ks" data-cx-slot="hero">' +
         '  <div class="hero-overlay"></div>' +
         '  <div class="hero-content">' +
-        '    <h1 class="hero-title">' + escapeHtml(_copy.heroTitle || (GEN_BRAND ? BRAND_NAME : 'The West, Worn Well')) + '</h1>' +
-        '    <p class="hero-subtitle">' + escapeHtml(_copy.heroSub || (GEN_BRAND ? 'Discover the new arrivals.' : 'Discover the new arrivals — boots, hats, and denim built for the long haul.')) + '</p>' +
-        '    <div class="hero-actions">' +
+        '    <h1 class="hero-title" data-cx-field="hero.title">' + escapeHtml(_copy.heroTitle || (GEN_BRAND ? BRAND_NAME : 'The West, Worn Well')) + '</h1>' +
+        '    <p class="hero-subtitle" data-cx-field="hero.subtitle">' + escapeHtml(_copy.heroSub || (GEN_BRAND ? 'Discover the new arrivals.' : 'Discover the new arrivals — boots, hats, and denim built for the long haul.')) + '</p>' +
+        '    <div class="hero-actions" data-cx-slot="hero.actions">' +
         '      <a href="' + _catHref(0, '/boots') + '" class="btn btn-white">' + escapeHtml(_copy.heroCta || ('Shop ' + (_navCats[0] || 'Boots'))) + '</a>' +
         (_navCats[1] || !_navCats.length
           ? '      <a href="' + _catHref(1, '/hats') + '" class="btn btn-white-outline">Shop ' + escapeHtml(_navCats[1] || 'Hats') + '</a>'
@@ -1031,7 +1032,7 @@
       '  <div class="container">' +
       '    <h2 class="section-heading">' + featuredHeading + '</h2>' +
       '    <p class="section-subtitle">' + featuredSubtitle + '</p>' +
-      '    <div class="product-grid" id="featured-grid">' +
+      '    <div class="product-grid" id="featured-grid" data-cx-slot="featured-grid">' +
       '      <div class="curation-loading" style="height:260px"></div>' +
       '      <div class="curation-loading" style="height:260px"></div>' +
       '      <div class="curation-loading" style="height:260px"></div>' +

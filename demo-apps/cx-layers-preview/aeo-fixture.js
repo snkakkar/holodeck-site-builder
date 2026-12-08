@@ -326,9 +326,13 @@
     return list;
   }
 
-  function build(brandName) {
+  // cfg (all optional; omitted = the built-in defaults, so the default brand is unchanged):
+  //   domain, competitors[] (renames the 4 named rivals in order), extras[] (the 5 minor ones),
+  //   categoryLabel (headline noun, default "western-wear"), navLabel (first nav entry), hero {heading, body, ctaLabel}.
+  function build(brandName, cfg) {
+    cfg = cfg || {};
     var brand = brandName || "The brand";
-    var domain = "www." + slug(brand) + ".example";
+    var domain = cfg.domain || ("www." + slug(brand) + ".example");
     var competitors = COMPETITORS.concat(EXTRAS);
     var sources = sourceRows(domain);
     var srcById = {}; sources.forEach(function (s) { srcById[s.id] = s; });
@@ -396,7 +400,7 @@
       runs: totalRuns,
     };
     var headline = [
-      { t: brand + " " }, { t: "appears in " + pct(me.mentions, totalRuns) + "% of western-wear answers", tone: "good" },
+      { t: brand + " " }, { t: "appears in " + pct(me.mentions, totalRuns) + "% of " + (cfg.categoryLabel || "western-wear") + " answers", tone: "good" },
       { t: " but its own site pushes " }, { t: "lifestyle copy", tone: "bad" },
       { t: ", so AI engines label it “" }, { t: "stylish but unspecific", tone: "bad" },
       { t: "” and " }, { t: "steer buyers to " + rivals.slice(0, -1).join(", ") + ", or " + rivals[rivals.length - 1], tone: "bad" }, { t: "." },
@@ -476,7 +480,7 @@
       var after = Math.max(-100, Math.min(100, before + Math.round(rc.lift.positive * 3 + rc.lift.cited / 2 + rc.lift.appears)));
       rc.perception = [before, after]; rc.improvement = after - before;
     });
-    return {
+    var report = {
       simulated: true,
       label: SIMULATED_LABEL,
       generatedAt: new Date().toISOString(),
@@ -488,6 +492,25 @@
       runsPerPrompt: RUNS, perception: perception, headline: headline, brandTable: brands,
       topicList: topicList, sourceGroups: sourceGroups, topDomains: topDomains, strategic: strategic,
     };
+    return applyConfig(report, cfg);
+  }
+
+  // Rename fictional rivals and align the "before" copy to the loaded storefront. Works on
+  // the finished (plain-data) report so every screen stays consistent with the prompt rows.
+  function applyConfig(report, cfg) {
+    var map = {};
+    (cfg.competitors || []).forEach(function (n, i) { if (n && COMPETITORS[i]) map[COMPETITORS[i]] = n; });
+    (cfg.extras || []).forEach(function (n, i) { if (n && EXTRAS[i]) map[EXTRAS[i]] = n; });
+    var keys = Object.keys(map);
+    if (keys.length) {
+      var re = new RegExp(keys.map(function (k) { return k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|"), "g");
+      report = JSON.parse(JSON.stringify(report).replace(re, function (m) { return JSON.stringify(map[m]).slice(1, -1); }));
+    }
+    report.recommendations.forEach(function (rc) {
+      if (rc.id === "r1" && cfg.hero) rc.before = Object.assign({}, rc.before, cfg.hero);
+      if (rc.id === "r5" && cfg.navLabel) rc.before = { label: cfg.navLabel };
+    });
+    return report;
   }
 
   global.HOLO_AEO_FIXTURE = {
