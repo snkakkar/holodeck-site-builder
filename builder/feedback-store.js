@@ -36,37 +36,10 @@
     return "f_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
   }
 
-  // Authenticated PostgREST fetch. Reuses project-store's shared factory
-  // (offlineFlag:false → a plain "Not authenticated" Error, since feedback
-  // is fire-and-forget with no offline cache). Inline impl is the
-  // load-order fallback and preserves the exact prior behavior.
-  const dataFetch = (global.HOLO_STORE && global.HOLO_STORE.makeDataFetch)
-    ? global.HOLO_STORE.makeDataFetch({ offlineFlag: false })
-    : function (path, opts) {
-        opts = opts || {};
-        const auth = AUTH();
-        return (auth ? auth.getToken() : Promise.resolve(null)).then(function (token) {
-          if (!token) throw new Error("Not authenticated");
-          const headers = Object.assign({
-            "Authorization": "Bearer " + token,
-            "Content-Type": "application/json",
-          }, opts.headers || {});
-          const init = { method: opts.method || "GET", headers: headers };
-          if (opts.body != null) init.body = JSON.stringify(opts.body);
-          return fetch(DATA_API + path, init).then(function (res) {
-            return res.text().then(function (text) {
-              let json = null;
-              try { json = text ? JSON.parse(text) : null; } catch (e) { /* ignore */ }
-              if (!res.ok) {
-                const err = new Error((json && (json.message || json.hint)) || ("Data API " + res.status));
-                err.status = res.status;
-                throw err;
-              }
-              return json;
-            });
-          });
-        });
-      };
+  // Authenticated PostgREST fetch: project-store's shared factory (loaded
+  // first in index.html). offlineFlag:false → a plain "Not authenticated"
+  // Error, since feedback is fire-and-forget with no offline cache.
+  const dataFetch = global.HOLO_STORE.makeDataFetch({ offlineFlag: false });
 
   function currentEmail() {
     const auth = AUTH();

@@ -529,6 +529,14 @@
     ].filter(Boolean).join(" ");
   }
 
+  // Shared wiring for the four photo generators: items = [{ id, prompt: () =>
+  // string }] -> runImageJobs jobs that call generateImage with that prompt.
+  function runPhotoJobs(gemini, items, runOpts) {
+    return gemini.runImageJobs(items.map(function (it) {
+      return { id: it.id, generate: function () { return gemini.generateImage({ prompt: it.prompt() }); } };
+    }), runOpts);
+  }
+
   // Generate photos ONLY for SKUs still missing an image. `existingImages`
   // maps skuId → url (scraped). Bounded-parallel (batch of `batchSize`)
   // to stay under the server rate limit. Never throws — a failed image
@@ -546,8 +554,8 @@
 
     if (!gemini || !todo.length) return Promise.resolve(images);
 
-    return gemini.runImageJobs(todo.map(function (p) {
-      return { id: p.id, generate: function () { return gemini.generateImage({ prompt: photoPrompt(p, cx) }); } };
+    return runPhotoJobs(gemini, todo.map(function (p) {
+      return { id: p.id, prompt: function () { return photoPrompt(p, cx); } };
     }), { batchSize: batchSize, signal: opts.signal, onProgress: onProgress, sweep: true, label: "photos" })
       .then(function (made) { return Object.assign(images, made); });
   }
@@ -579,14 +587,14 @@
 
     if (!gemini || !todo.length) return Promise.resolve(images);
 
-    return gemini.runImageJobs(todo.map(function (post) {
+    return runPhotoJobs(gemini, todo.map(function (post) {
       return {
         id: post.id,
-        generate: function () {
+        prompt: function () {
           const matched = (post.productNames || post.products || [])
             .map(function (n) { return productsByName[n]; })
             .filter(Boolean);
-          return gemini.generateImage({ prompt: styledPostPhotoPrompt(post, matched, cx) });
+          return styledPostPhotoPrompt(post, matched, cx);
         },
       };
     }), { batchSize: batchSize, signal: opts.signal, onProgress: onProgress, sweep: true, label: "styled-photos" });
@@ -646,8 +654,8 @@
       { key: "heroImage", variant: "signedOut" },
       { key: "heroImageSignedIn", variant: "signedIn" },
     ];
-    return gemini.runImageJobs(jobs.map(function (job) {
-      return { id: job.key, generate: function () { return gemini.generateImage({ prompt: heroPhotoPrompt(cx, job.variant, categorySummary) }); } };
+    return runPhotoJobs(gemini, jobs.map(function (job) {
+      return { id: job.key, prompt: function () { return heroPhotoPrompt(cx, job.variant, categorySummary); } };
     }), { batchSize: jobs.length, onProgress: onProgress, label: "hero" })
       .then(function (made) { return Object.assign(result, made); });
   }
@@ -672,8 +680,8 @@
     (opts.products || []).slice(0, maxProducts).forEach(function (p, i) {
       if (p && p.name) jobs.push({ id: "product-" + (i + 1), prompt: photoPrompt(p, cx) });
     });
-    return gemini.runImageJobs(jobs.map(function (j) {
-      return { id: j.id, generate: function () { return gemini.generateImage({ prompt: j.prompt }); } };
+    return runPhotoJobs(gemini, jobs.map(function (j) {
+      return { id: j.id, prompt: function () { return j.prompt; } };
     }), { batchSize: 3, signal: opts.signal, onProgress: onProgress, sweep: true, label: "content-images" });
   }
 

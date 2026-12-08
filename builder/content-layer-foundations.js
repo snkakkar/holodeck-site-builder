@@ -50,6 +50,8 @@
     });
   }
   function aborted(opts) { return !!(opts && opts.signal && opts.signal.aborted); }
+  // Shared with aeo-foundations.js (which loads after this file).
+  global.HOLO_CX_UTIL = { str: str, arr: arr, clean: clean, cut: cut, withTimeout: withTimeout, aborted: aborted };
 
   // ── context from builder state ──────────────────────────────
   // Where the storefront config lives: opts.config, else the retailCab app

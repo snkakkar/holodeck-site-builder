@@ -441,7 +441,7 @@
   function slimForCache(state) {
     // Structural clone with heavy data: URLs emptied out.
     let slim;
-    try { slim = JSON.parse(JSON.stringify(state)); }
+    try { slim = cloneJSON(state); }
     catch (e) { return state; } // non-serializable → fall back to raw
     // Blank heavy data: URLs in EVERY asset slot — assetLibrary, brand logos,
     // retailImages, per-app productImages, Retail CAB hero/lifestyle/styled
@@ -512,7 +512,7 @@
     // tiny "gcs:" tokens — never store a signed url (it expires and
     // bloats the row). Live state keeps its displayable urls untouched.
     let persistState = state;
-    try { persistState = tokenizeForPersist(JSON.parse(JSON.stringify(state))); }
+    try { persistState = tokenizeForPersist(cloneJSON(state)); }
     catch (e) { persistState = state; }
     const row = {
       id: state.id,
@@ -535,6 +535,8 @@
     if (me) row.owner_id = me;
     return row;
   }
+
+  function cloneJSON(v) { return JSON.parse(JSON.stringify(v)); }
 
   // Factory for an authenticated PostgREST fetch bound to DATA_API.
   // factoryOpts.offlineFlag: when true, the no-token error carries
@@ -891,7 +893,7 @@
   function duplicateProject(id) {
     return loadProject(id).then(function (original) {
       if (!original) return null;
-      const copy = JSON.parse(JSON.stringify(original));
+      const copy = cloneJSON(original);
       copy.id = uid();
       // Drop the source's ownerId so cacheWrite restamps the copy with the
       // current user. Duplicating a gallery/shared project would otherwise carry

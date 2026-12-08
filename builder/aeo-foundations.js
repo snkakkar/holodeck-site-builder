@@ -60,10 +60,10 @@
   ];
 
   // ── helpers ─────────────────────────────────────────────────
-  function str(v) { return v == null ? "" : String(v); }
-  function arr(v) { return Array.isArray(v) ? v : []; }
-  function clean(v) { return str(v).replace(/<[^>]*>/g, " ").replace(/[\u0000-\u001f\u00a0\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim(); }
-  function cut(s, n) { s = str(s); return s.length > n ? (s.slice(0, n).replace(/\s+\S*$/, "").trim() || s.slice(0, n)) : s; }
+  // Shared micro-helpers live in content-layer-foundations.js (loaded first).
+  var U = global.HOLO_CX_UTIL;
+  if (!U) throw new Error("aeo-foundations.js requires content-layer-foundations.js to load first");
+  var str = U.str, arr = U.arr, clean = U.clean, cut = U.cut;
   function hashNum(s) {
     var h = 5381; s = str(s);
     for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
@@ -76,13 +76,7 @@
     return Math.max(lo, Math.min(hi, n));
   }
   function slug(s) { return str(s).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
-  function withTimeout(p, ms, label) {
-    return new Promise(function (resolve, reject) {
-      var t = setTimeout(function () { reject(new Error(label + " timed out")); }, ms);
-      Promise.resolve(p).then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
-    });
-  }
-  function aborted(opts) { return !!(opts && opts.signal && opts.signal.aborted); }
+  var withTimeout = U.withTimeout, aborted = U.aborted;
   function hostOf(u) {
     var s = str(u).trim().toLowerCase();
     if (!s) return "";

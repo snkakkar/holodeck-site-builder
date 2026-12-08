@@ -222,10 +222,26 @@
     // past Heroku's 30s router limit (H12) on long script parses. We
     // read the stream, ignore pings, and resolve with the full text so
     // callers are unchanged.
+    return postNdjson(GENERATE_URL, payload, function (msg) {
+    if (msg.type === "error") throw new Error(msg.error || "Gemini error");
+    if (msg.type === "done") {
+      if (typeof msg.text !== "string") throw new Error("Unexpected response from the Gemini proxy");
+      // Cache only successful, eligible results (never errors).
+      if (useCache && cacheKey) cacheStore(cacheKey, msg.text);
+      return msg.text; // terminal value
+    }
+    return undefined; // start / ping → keep reading
+    });
+  }
+
+  // POST `payload` to an NDJSON proxy endpoint (generate / image). A non-2xx
+  // (rate limit, unconfigured, etc.) arrives as a single JSON object, not a
+  // stream, so it is surfaced before streaming. `onMsg` is readNdjson's handler.
+  function postNdjson(url, payload, onMsg) {
     return authHeaders()
       .then(function (auth) {
         return fetchWithRetry(function () {
-          return fetch(GENERATE_URL, {
+          return fetch(url, {
             method: "POST",
             headers: Object.assign({ "Content-Type": "application/json", Accept: "application/x-ndjson" }, auth),
             body: JSON.stringify(payload),
@@ -237,24 +253,13 @@
           "(Underlying: " + ((err && err.message) || err) + ")");
       })
       .then(function (res) {
-        // A non-2xx (rate limit, unconfigured, etc.) arrives as a single
-        // JSON object, not an NDJSON stream — handle that before streaming.
         if (!res.ok) {
           return res.text().then(function (body) {
             let parsed; try { parsed = JSON.parse(body); } catch (_) { parsed = null; }
             throw new Error((parsed && parsed.error) || ("HTTP " + res.status));
           });
         }
-        return readNdjson(res, function (msg) {
-          if (msg.type === "error") throw new Error(msg.error || "Gemini error");
-          if (msg.type === "done") {
-            if (typeof msg.text !== "string") throw new Error("Unexpected response from the Gemini proxy");
-            // Cache only successful, eligible results (never errors).
-            if (useCache && cacheKey) cacheStore(cacheKey, msg.text);
-            return msg.text; // terminal value
-          }
-          return undefined; // start / ping → keep reading
-        });
+        return readNdjson(res, onMsg);
       });
   }
 
@@ -334,51 +339,27 @@
     // bytes to GCS → short public URL) or {type:"done",dataUrl} (inline
     // fallback when GCS isn't configured). Either way we resolve with a
     // string the assetLibrary slot uses directly, so callers are unchanged.
-    return authHeaders()
-      .then(function (auth) {
-        return fetchWithRetry(function () {
-          return fetch(IMAGE_URL, {
-            method: "POST",
-            headers: Object.assign({ "Content-Type": "application/json", Accept: "application/x-ndjson" }, auth),
-            body: JSON.stringify(payload),
-          });
-        });
-      })
-      .catch(function (err) {
-        throw new Error("Could not reach the Gemini proxy — is the server running? " +
-          "(Underlying: " + ((err && err.message) || err) + ")");
-      })
-      .then(function (res) {
-        // A non-2xx (rate limit, unconfigured, etc.) arrives as a single
-        // JSON object, not an NDJSON stream — handle that before streaming.
-        if (!res.ok) {
-          return res.text().then(function (body) {
-            let parsed; try { parsed = JSON.parse(body); } catch (_) { parsed = null; }
-            throw new Error((parsed && parsed.error) || ("HTTP " + res.status));
-          });
-        }
-        return readNdjson(res, function (msg) {
-          if (msg.type === "error") throw new Error(msg.error || "Gemini error");
-          if (msg.type === "done") {
-            // GCS path: server returns {path, url}. Display the signed url
-            // now, but register url→token (gcs:<path>) so save re-tokenizes
-            // (we never persist a signed url). Fall back to the inline
-            // data: url when GCS isn't configured.
-            if (typeof msg.path === "string" && msg.path && typeof msg.url === "string" && msg.url) {
-              const assets = window.HOLO_ASSETS;
-              if (assets && assets.remember) assets.remember(msg.url, "gcs:" + msg.path);
-              return msg.url; // terminal value (signed url for immediate display)
-            }
-            const out = (typeof msg.url === "string" && msg.url) ||
-              (typeof msg.dataUrl === "string" && msg.dataUrl) || "";
-            if (!out) {
-              throw new Error("Unexpected response from the Gemini image proxy");
-            }
-            return out; // terminal value
-          }
-          return undefined; // start / ping → keep reading
-        });
-      });
+    return postNdjson(IMAGE_URL, payload, function (msg) {
+    if (msg.type === "error") throw new Error(msg.error || "Gemini error");
+    if (msg.type === "done") {
+      // GCS path: server returns {path, url}. Display the signed url
+      // now, but register url→token (gcs:<path>) so save re-tokenizes
+      // (we never persist a signed url). Fall back to the inline
+      // data: url when GCS isn't configured.
+      if (typeof msg.path === "string" && msg.path && typeof msg.url === "string" && msg.url) {
+        const assets = window.HOLO_ASSETS;
+        if (assets && assets.remember) assets.remember(msg.url, "gcs:" + msg.path);
+        return msg.url; // terminal value (signed url for immediate display)
+      }
+      const out = (typeof msg.url === "string" && msg.url) ||
+        (typeof msg.dataUrl === "string" && msg.dataUrl) || "";
+      if (!out) {
+        throw new Error("Unexpected response from the Gemini image proxy");
+      }
+      return out; // terminal value
+    }
+    return undefined; // start / ping → keep reading
+    });
   }
 
   // ─── Batched image jobs ──────────────────────────────────────
