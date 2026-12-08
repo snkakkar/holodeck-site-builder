@@ -16,6 +16,8 @@
     } catch (e) {}
   })();
   </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400;1,600&family=Inter:wght@300;400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="builder.css" />
@@ -151,7 +153,6 @@
   <script defer src="pptx-exporter.js"></script>
   <script defer src="pdf-exporter.js"></script>
   <!-- Google Slides export: builds the same model, POSTs to /api/slides/create. -->
-  <script defer src="google-slides-exporter.js"></script>
   <script defer src="aubrey-client.js"></script>
   <script defer src="gemini-client.js"></script>
   <!-- Demo-app builders (R3/R4): generator must load before the extractor that uses it. -->
