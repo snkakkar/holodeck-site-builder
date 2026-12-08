@@ -981,8 +981,8 @@ function bumpSignup() {
   if (sc) sc.textContent = su.value;
 }
 let trafficTicks = 0;
-setInterval(() => {
-  if (trafficTicks++ > 600) return;
+const trafficTimer = setInterval(() => {
+  if (trafficTicks++ > 600) { clearInterval(trafficTimer); return; }
   const g = kpiGuest();
   g.value = (Number(g.value) || 0) + 1 + (trafficTicks % 3);
   const el = document.getElementById("guestCount");

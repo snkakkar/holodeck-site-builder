@@ -230,7 +230,10 @@
       chip.hidden = !parts.length; chip.title = "Nothing here connects to a real service. " + parts.join(" · ");
     }
   }
+  var chromeBound = false;
   function bindChrome() {
+    if (chromeBound) return;   // document-level handlers below must register once
+    chromeBound = true;
     bindShell();
     var nav = $("#cx-tabs");
     if (nav) nav.addEventListener("click", function (e) { var b = e.target.closest(".cx-tab"); if (b) go(b.dataset.tab); });

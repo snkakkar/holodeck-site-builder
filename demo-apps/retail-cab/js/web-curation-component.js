@@ -16,6 +16,18 @@
   var _brand = (window.BrandConfig && window.BrandConfig.brand) || {};
   var AGENT_NAME = _brand.agentName || 'Coco';
   var BRAND_NAME = _brand.name || "Cavender's";
+  // Product -> retailProductRecs template payload (shared by every curation site).
+  function toRecTemplate(p) {
+    return {
+      template: 'retailProductRecs',
+      ProductName: p.name,
+      ProductBrand: BRAND_NAME,
+      ProductDescription: p.description || '',
+      ProductCategory: p.category || '',
+      ProductFamily: p.family || '',
+      ImageURL: p.image || ''
+    };
+  }
   // Generated-build flag (shared HoloUtil predicate; chipFilterTable is emitted only
   // by the config generator, baked Cavender's has none). Gates neutral Help-agent wording.
   var GEN_BRAND = HoloUtil.isGeneratedBrand();
@@ -1200,15 +1212,7 @@
     }
 
     var curation = matches.map(function(p) {
-      return {
-        template: 'retailProductRecs',
-        ProductName: p.name,
-        ProductBrand: BRAND_NAME,
-        ProductDescription: p.description || '',
-        ProductCategory: p.category || '',
-        ProductFamily: p.family || '',
-        ImageURL: p.image || ''
-      };
+      return toRecTemplate(p);
     });
 
     var giftText = giftGender === 'Men'
@@ -1360,15 +1364,7 @@
   // "find the right fit" picks). Reuses the retailProductRecs template.
   function helpProductCards(products) {
     return (products || []).slice(0, 4).map(function (p) {
-      return {
-        template: 'retailProductRecs',
-        ProductName: p.name,
-        ProductBrand: BRAND_NAME,
-        ProductDescription: p.description || '',
-        ProductCategory: p.category || '',
-        ProductFamily: p.family || '',
-        ImageURL: p.image || ''
-      };
+      return toRecTemplate(p);
     });
   }
 
@@ -2092,15 +2088,7 @@
     }
 
     var curation = picks.map(function (p) {
-      return {
-        template: 'retailProductRecs',
-        ProductName: p.name,
-        ProductBrand: BRAND_NAME,
-        ProductDescription: p.description || '',
-        ProductCategory: p.category || '',
-        ProductFamily: p.family || '',
-        ImageURL: p.image || ''
-      };
+      return toRecTemplate(p);
     });
 
     // A couple of "Complete the Look" suggestions from a different family —

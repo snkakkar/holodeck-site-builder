@@ -4,17 +4,12 @@ import fs from "node:fs";
 import vm from "node:vm";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadIife } from "./helpers/load-iife.mjs";
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const norm = (s) => s.replace(/\s+/g, "");
 
-function load(file) {
-  const win = {};
-  const ctx = vm.createContext({ window: win, console });
-  ctx.self = win; ctx.globalThis = ctx;
-  vm.runInContext(fs.readFileSync(path.join(repo, "builder", file), "utf8"), ctx, { filename: file });
-  return win;
-}
+function load(file) { return loadIife(file, { dir: path.join(repo, "builder") }).win; }
 
 const GEN = load("retail-cab-config-generator.js").HOLO_RETAILCABGEN;
 // Strip // comments (none of the compared code contains "//" inside strings).

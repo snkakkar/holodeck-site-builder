@@ -4,12 +4,10 @@ import fs from "node:fs";
 import vm from "node:vm";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadIife } from "./helpers/load-iife.mjs";
 
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const win = {};
-const ctx = vm.createContext({ window: win, console });
-ctx.self = win; ctx.globalThis = ctx;
-vm.runInContext(fs.readFileSync(path.join(repo, "builder/retail-cab-config-generator.js"), "utf8"), ctx, { filename: "retail-cab-config-generator.js" });
+const { win } = loadIife("builder/retail-cab-config-generator.js");
 const GEN = win.HOLO_RETAILCABGEN;
 const V = GEN.validators;
 const eq = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b);

@@ -4,14 +4,10 @@ import fs from "node:fs";
 import vm from "node:vm";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadIife } from "./helpers/load-iife.mjs";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "demo-apps", "cx-layers-preview");
-function load(...files) {
-  const win = {};
-  const ctx = vm.createContext({ window: win, console });
-  for (const f of files) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), ctx, { filename: f });
-  return win;
-}
+function load(...files) { return loadIife(files, { dir }).win; }
 const bc = {
   brand: { name: "Acme Golf", promoBanner: "⛳ Free shipping over $99", colors: { primary: "#0a7" } },
   copy: { heroTitle: "Play better", heroSub: "Gear", heroEyebrow: "New In", heroImage: 'url("/h.jpg")' },

@@ -562,7 +562,8 @@
 
   // When the pane becomes visible after a hidden render, land at the newest message.
   if (window.MutationObserver && root.parentNode) {
-    new MutationObserver(function () {
+    if (window.__slackVisObs) window.__slackVisObs.disconnect();
+    window.__slackVisObs = new MutationObserver(function () {
       var s = ui();
       if (s.needsBottom && root.offsetParent !== null) {
         s.needsBottom = false;
@@ -570,7 +571,8 @@
         if (m) m.scrollTop = m.scrollHeight;
         if (t) t.scrollTop = t.scrollHeight;
       }
-    }).observe(root.parentNode, { attributes: true, attributeFilter: ["class"] });
+    });
+    window.__slackVisObs.observe(root.parentNode, { attributes: true, attributeFilter: ["class"] });
   }
 
   window.HOLO_CX_SLACK = { matchIntent: function (text) { return classify(text).kind; }, isRecIntent: isRecIntent };

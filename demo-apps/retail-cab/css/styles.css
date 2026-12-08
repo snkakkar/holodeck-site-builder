@@ -2320,6 +2320,7 @@ a { color: inherit; }
   margin-top: 0.25rem;
 }
 
+/* — Comparison VS divider — */
 .curation-comparison-items {
   grid-column: 1 / -1;
   display: grid;
@@ -2474,21 +2475,6 @@ a { color: inherit; }
   100% { background-position: 200% center; }
 }
 
-.curation-loading-text {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--gray-500);
-  background: linear-gradient(90deg, var(--gray-500) 0%, var(--accent) 50%, var(--gray-500) 100%);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  animation: shimmerText 2s linear infinite;
-  margin-top: 0.5rem;
-  text-align: center;
-}
-
-/* — Comparison VS divider — */
 .curation-comparison-items {
   position: relative;
 }
